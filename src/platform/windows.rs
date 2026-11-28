@@ -528,7 +528,7 @@ pub fn metafile_to_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
 /// Condor's keys that work whatever has the keyboard inside its windows (a document, the PDF
 /// viewer, a Windows previewer, which keep their keys to themselves): `f(window, key)` with key
 /// 0 Ctrl+Shift+E (to the tree), 1 F6 (tree <-> document), 2 Ctrl+K (bookmarks), 3 Ctrl+D
-/// (bookmark this place). They are system hotkeys registered only while one of Condor's
+/// (bookmark this place), 4 Ctrl+O (environments). They are system hotkeys registered only while one of Condor's
 /// windows is active, so they never take the keys from other programs.
 pub fn hotkeys(window: isize, f: impl Fn(isize, u8) + Send + 'static) {
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -536,8 +536,13 @@ pub fn hotkeys(window: isize, f: impl Fn(isize, u8) + Send + 'static) {
     use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_ACTIVATE, WM_HOTKEY, WM_NCACTIVATE, WM_NCDESTROY};
     const BASE: i32 = 0xC0DE;
-    const KEYS: [(HOT_KEY_MODIFIERS, u32); 4] =
-        [(HOT_KEY_MODIFIERS(MOD_CONTROL.0 | MOD_SHIFT.0), 'E' as u32), (HOT_KEY_MODIFIERS(0), VK_F6.0 as u32), (MOD_CONTROL, 'K' as u32), (MOD_CONTROL, 'D' as u32)];
+    const KEYS: [(HOT_KEY_MODIFIERS, u32); 5] = [
+        (HOT_KEY_MODIFIERS(MOD_CONTROL.0 | MOD_SHIFT.0), 'E' as u32),
+        (HOT_KEY_MODIFIERS(0), VK_F6.0 as u32),
+        (MOD_CONTROL, 'K' as u32),
+        (MOD_CONTROL, 'D' as u32),
+        (MOD_CONTROL, 'O' as u32),
+    ];
     static CALL: std::sync::Mutex<Option<Box<dyn Fn(isize, u8) + Send>>> = std::sync::Mutex::new(None);
     *CALL.lock().unwrap() = Some(Box::new(f));
     fn set(h: HWND, on: bool) {

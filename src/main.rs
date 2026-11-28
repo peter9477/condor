@@ -56,6 +56,8 @@ const DIR_CHECK: Duration = Duration::from_secs(3);
 /// A resized Windows preview is reopened at its new size this long after resizing stops.
 const PREVIEW_REOPEN: Duration = Duration::from_millis(500);
 
+/// Shown in the title bar and the About box.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 const UI_HTML: &str = include_str!("../ui/index.html");
 const PICKER_HTML: &str = include_str!("../ui/picker.html");
 /// A document slower than this to arrive shows "loading" in its pane's bar.
@@ -178,6 +180,15 @@ enum Cmd {
     SetTags { path: String, dir: bool, tags: Vec<String> },
     /// Filter the tree to items with any of these tags (empty: no filter).
     TagFilter { tags: Vec<String> },
+    /// The environment chooser (Ctrl+O): the known environments ("envs", then "envCheck"
+    /// for each folder one as its folder is found reachable or not).
+    EnvList,
+    /// Open an environment in its own Condor (or bring its window to the front).
+    EnvOpen { state: String },
+    /// A new environment in a folder the user picks.
+    EnvNew,
+    /// Drop an environment from the recent list.
+    EnvForget { state: String },
 }
 
 #[derive(PartialEq, Clone, Copy, Debug)]
@@ -359,7 +370,7 @@ fn place_key(f: &str, url: &str) -> String {
 }
 
 fn build_window(target: &EventLoopWindowTarget<UserEvent>, geom: Option<state::WinGeom>, default: LogicalSize<f64>) -> Window {
-    let mut wb = WindowBuilder::new().with_title("Condor").with_inner_size(default).with_window_icon(platform::app_icon());
+    let mut wb = WindowBuilder::new().with_title(&format!("Condor {VERSION}")).with_inner_size(default).with_window_icon(platform::app_icon());
     if let Some(g) = geom {
         let on_screen = target.available_monitors().any(|m| {
             let (mp, ms) = (m.position(), m.size());
@@ -734,8 +745,8 @@ impl App {
         let file = self.panes.get(&sh.focused).and_then(|p| p.current.clone());
         let env = if self.env.label.is_empty() { String::new() } else { format!(" ({})", self.env.label) };
         let title = match &file {
-            Some(p) => format!("{} - Condor{env}", platform::file_name(p)),
-            None => format!("Condor{env}"),
+            Some(p) => format!("{} - Condor {VERSION}{env}", platform::file_name(p)),
+            None => format!("Condor {VERSION}{env}"),
         };
         sh.window.set_title(&title);
         if sh.kind == Kind::Main {
@@ -887,6 +898,15 @@ impl App {
             "star": state::STAR,
             // Shown in full in the tree; other files are dimmed (Condor can't preview them).
             "showable": self.showable(),
+            "about": {
+                "version": VERSION,
+                "build": env!("CONDOR_BUILD"),
+                "commit": env!("CONDOR_COMMIT"),
+                "built": env!("CONDOR_BUILT"),
+                "env": envs::display_name(&self.env),
+                "state": self.env.state_file.to_string_lossy(),
+                "exe": self.exe.as_ref().map(|e| e.to_string_lossy().into_owned()),
+            },
         })
     }
 
@@ -1042,6 +1062,30 @@ impl App {
                     self.mark_dirty();
                 }
             }
+            Cmd::EnvList => {
+                let items = envs::known();
+                self.send_main(&json!({"ev": "envs", "items": items, "current": self.env.state_file.to_string_lossy()}));
+                // Each folder checked separately, so one slow share doesn't hold up the rest.
+                for k in items {
+                    let Some(f) = k.folder else { continue };
+                    let p = self.proxy.clone();
+                    std::thread::spawn(move || {
+                        let ok = std::path::Path::new(&f).is_dir();
+                        let _ = p.send_event(UserEvent::Checked(k.state, ok));
+                    });
+                }
+            }
+            Cmd::EnvOpen { state } => {
+                if platform::path_key(&state) != platform::path_key(&self.env.state_file.to_string_lossy()) {
+                    self.launch(&["--state", &state]);
+                }
+            }
+            Cmd::EnvNew => {
+                if let Some(f) = platform::pick_folder("Folder for the new Condor environment") {
+                    self.launch(&[&f.to_string_lossy()]);
+                }
+            }
+            Cmd::EnvForget { state } => envs::forget(&state),
             Cmd::Restart => {
                 // Collect scroll positions first; the replies arrive as Scroll events.
                 self.poll_scroll();
@@ -1656,6 +1700,14 @@ impl App {
         }
     }
 
+    /// Start another Condor (another environment); one already open comes to the front.
+    fn launch(&self, args: &[&str]) {
+        let Some(exe) = self.exe.clone() else { return };
+        if let Err(e) = std::process::Command::new(exe).args(args).spawn() {
+            log(&format!("starting {args:?} failed: {e}"));
+        }
+    }
+
     /// Save everything and start the new build with the same environment; true if it started.
     fn restart(&mut self) -> bool {
         let Some(exe) = self.exe.clone() else { return false };
@@ -1834,7 +1886,8 @@ impl App {
                 UserEvent::Focus(id) => self.set_focus(id),
                 UserEvent::Activate => self.activate(),
                 UserEvent::Flash(wid, pane, text) => self.flash(wid, pane, text),
-                UserEvent::Opened(..) | UserEvent::Checked(..) => {}
+                UserEvent::Opened(..) => {}
+                UserEvent::Checked(state, ok) => self.send_main(&json!({"ev": "envCheck", "state": state, "ok": ok})),
                 UserEvent::UpdateAvailable => {
                     self.update_ready = true;
                     let wids: Vec<WindowId> = self.shells.keys().copied().collect();
@@ -1925,6 +1978,10 @@ impl App {
                 if let Some(id) = self.shells.get(&w).map(|s| s.focused) {
                     self.locate(id);
                 }
+            }
+            4 => {
+                self.raise_main_ui();
+                self.send_main(&json!({"ev": "envChooser"}));
             }
             _ => {}
         }
@@ -2175,7 +2232,7 @@ impl Starter {
             return;
         }
         let window = WindowBuilder::new()
-            .with_title("Condor")
+            .with_title(&format!("Condor {VERSION}"))
             .with_window_icon(platform::app_icon())
             .with_inner_size(LogicalSize::new(640.0, 500.0))
             .build(target)

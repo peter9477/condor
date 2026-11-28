@@ -102,10 +102,10 @@ body.popout #side, body.popout #split { display: none; }
 .pbanner.info button { border-color: #0969da; }
 .pbanner.info button:hover { background: rgba(9,105,218,.15); }
 @media (prefers-color-scheme: dark) { .pbanner.info { background: #0c2d4a; color: #cae8ff; border-color: #1f6feb; } .pbanner.info button { border-color: #4493f8; } }
-#menu { position: fixed; z-index: 10; min-width: 150px; padding: 4px 0; background: var(--bg); border: 1px solid var(--border);
+#menu, #amenu { position: fixed; z-index: 10; min-width: 150px; padding: 4px 0; background: var(--bg); border: 1px solid var(--border);
   border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
-#menu button { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--fg); font: inherit; padding: 4px 14px; cursor: pointer; }
-#menu button:hover { background: var(--hover); }
+#menu button, #amenu button { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--fg); font: inherit; padding: 4px 14px; cursor: pointer; }
+#menu button:hover, #amenu button:hover { background: var(--hover); }
 .pbanner .msg { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .pbanner button { font: inherit; padding: 2px 10px; border-radius: 4px; border: 1px solid #bf8700; background: transparent; color: inherit; cursor: pointer; }
 .pbanner button:hover { background: rgba(191,135,0,.2); }
@@ -163,10 +163,37 @@ body:not(.show-hid) .node.hid { display: none; }
 #flash { position: absolute; left: 12px; bottom: 12px; z-index: 20; max-width: calc(var(--w) - 24px); padding: 5px 10px;
   border-radius: 6px; background: var(--fg); color: var(--bg); font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#menu .kbd { float: right; margin-left: 18px; color: var(--muted); font-size: 11px; }
-#menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+#menu .kbd, #amenu .kbd { float: right; margin-left: 18px; color: var(--muted); font-size: 11px; }
+#amenu { z-index: 11; min-width: 210px; }
+#amenu hr, #menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 .pbar .b-star.on { color: #d4a017; background: none; }
 .pbar .b-tags { font-size: 13px; font-weight: 600; }
+/* The environment chooser (Ctrl+O) and About, in the bookmark viewer's style. */
+.ev-row { display: flex; align-items: center; gap: 8px; padding: 6px 12px; cursor: pointer; border-left: 3px solid transparent; }
+.ev-row:hover { background: var(--hover); }
+.ev-row.cur { background: var(--sel); border-left-color: var(--cursor); }
+.ev-row .txt { flex: 1; min-width: 0; }
+.ev-row .nm { font-weight: 600; }
+.ev-row .pl { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.ev-row.gone .nm, .ev-row.gone .pl { opacity: .5; }
+.ev-row .st { color: var(--muted); font-size: 12px; flex: none; }
+.ev-row .here { color: var(--cursor); }
+.ev-row .fg { border: 0; background: none; color: var(--muted); font-size: 15px; cursor: pointer; padding: 0 4px; visibility: hidden; }
+.ev-row:hover .fg, .ev-row.cur .fg { visibility: visible; }
+.ev-row .fg:hover { color: var(--fg); }
+#ev-q { flex: 1; min-width: 0; }
+#ev-list { overflow: auto; min-height: 60px; }
+.ev-btns { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); align-items: center; }
+.ev-btns .spacer { flex: 1; }
+.ev-btns button, .ab-btns button { font: inherit; padding: 4px 12px; border-radius: 5px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); cursor: pointer; }
+.ev-btns button:hover, .ab-btns button:hover { background: var(--hover); }
+.ev-btns button.primary { background: var(--cursor); border-color: var(--cursor); color: #fff; }
+#about .ab-body { padding: 18px 22px 8px; display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: baseline; }
+#about .ab-name { grid-column: 1 / span 2; font-size: 20px; font-weight: 600; margin-bottom: 2px; }
+#about .ab-tag { grid-column: 1 / span 2; color: var(--muted); margin-bottom: 10px; }
+#about .k { color: var(--muted); }
+#about .v { user-select: text; word-break: break-all; }
+.ab-btns { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px 14px; }
 /* Bookmarks: the viewer (Ctrl+K) and the editor (Ctrl+D) cover the window, and Condor hides
    the documents under them (they're separate views on top of this page). */
 .bm-overlay { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.28); display: flex; justify-content: center;
@@ -232,6 +259,7 @@ mark.fz { background: none; color: var(--cursor); font-weight: 700; }
 <body>
 <div id="side">
   <div id="bar">
+    <button id="appbtn" title="Menu">&#x2630;</button>
     <button id="update" class="hidden" title="A new version of Condor is installed: restart into it (keeps your place)">Restart</button>
     <span class="spacer"></span>
     <button id="bmbtn" title="Bookmarks (Ctrl+K)"><svg width="13" height="15" viewBox="0 0 13 15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 1.5h9v12l-4.5-3.2L2 13.5z"/></svg></button>
@@ -287,7 +315,39 @@ mark.fz { background: none; color: var(--cursor); font-weight: 700; }
   <button id="m-copy">Copy <span class="kbd">Ctrl+C</span></button>
   <button id="m-copypath">Copy path <span class="kbd">Ctrl+Shift+C</span></button>
 </div>
+<div id="amenu" class="hidden">
+  <button id="a-envs">Open environment&#x2026; <span class="kbd">Ctrl+O</span></button>
+  <button id="a-bm">Bookmarks&#x2026; <span class="kbd">Ctrl+K</span></button>
+  <hr>
+  <button id="a-add">Add a folder&#x2026;</button>
+  <button id="a-filter">Filters&#x2026;</button>
+  <button id="a-gear">Settings&#x2026;</button>
+  <hr>
+  <button id="a-restart" title="Save your place and start again (into a newly installed build, if any)">Restart Condor</button>
+  <button id="a-about">About Condor</button>
+</div>
 <div id="flash" class="hidden"></div>
+<div id="envv" class="bm-overlay hidden">
+  <div class="bm-box small" style="width: min(640px, 94vw)">
+    <div class="bm-head">
+      <input id="ev-q" type="text" spellcheck="false" placeholder="Open an environment: type to filter (letters in order)">
+      <button class="bm-x" title="Close (Esc)">&#x00d7;</button>
+    </div>
+    <div id="ev-list"></div>
+    <div class="ev-btns">
+      <button class="ev-open primary">Open</button>
+      <button class="ev-new" title="Choose a folder; its environment is kept in .condor there">New in a folder&#x2026;</button>
+      <span class="spacer"></span>
+      <span class="bm-foot" style="border:0;padding:0">Enter open &#xb7; Del remove from list &#xb7; Esc close</span>
+    </div>
+  </div>
+</div>
+<div id="about" class="bm-overlay hidden">
+  <div class="bm-box small" style="width: min(460px, 94vw)">
+    <div class="ab-body"></div>
+    <div class="ab-btns"><button class="ab-copy">Copy</button><button class="ab-ok">OK</button></div>
+  </div>
+</div>
 <div id="bmv" class="bm-overlay hidden">
   <div class="bm-box">
     <div class="bm-head">
@@ -1426,7 +1486,8 @@ let bmFromKey = false;       // opened by Ctrl+K / Ctrl+D (from a document): Esc
 let bmReturn = null;         // the element to give the keyboard back to otherwise
 
 function bmModal() {
-  post({cmd: "modal", on: !bmv.classList.contains("hidden") || !bme.classList.contains("hidden")});
+  const on = [bmv, bme, envv, aboutEl].some((el) => !el.classList.contains("hidden"));
+  post({cmd: "modal", on});
 }
 function baseName(p) { return p.split(/[\\/]/).pop(); }
 function ago(t) {
@@ -1731,8 +1792,165 @@ bme.addEventListener("keydown", (e) => {
 document.addEventListener("keydown", (e) => {
   if (!e.ctrlKey || e.altKey || e.shiftKey) return;
   if (e.key === "k" || e.key === "K") { e.preventDefault(); openBm(false); }
+  else if (e.key === "o" || e.key === "O") { e.preventDefault(); openEnvs(false); }
   else if (e.key === "d" || e.key === "D") { e.preventDefault(); post({cmd: "bookmarkAdd"}); }
 });
+
+// The application menu (☰).
+const amenu = document.getElementById("amenu");
+const appBtn = document.getElementById("appbtn");
+function hideAmenu() { amenu.classList.add("hidden"); appBtn.classList.remove("on"); }
+appBtn.onclick = () => {
+  if (!amenu.classList.contains("hidden")) { hideAmenu(); return; }
+  amenu.classList.remove("hidden");
+  appBtn.classList.add("on");
+  const r = appBtn.getBoundingClientRect();
+  fitPopup(amenu, r.left, r.bottom + 2, true);
+};
+appBtn.addEventListener("mousedown", (e) => e.stopPropagation());
+document.addEventListener("mousedown", (e) => { if (!amenu.contains(e.target)) hideAmenu(); });
+window.addEventListener("blur", hideAmenu);
+amenu.addEventListener("keydown", (e) => { if (e.key === "Escape") { hideAmenu(); appBtn.focus(); } });
+const amenuDo = (id, f) => { document.getElementById(id).onclick = () => { hideAmenu(); f(); }; };
+amenuDo("a-envs", () => openEnvs());
+amenuDo("a-bm", () => openBm(false));
+amenuDo("a-add", () => document.getElementById("add").click());
+amenuDo("a-filter", () => document.getElementById("filter").click());
+amenuDo("a-gear", () => document.getElementById("gear").click());
+amenuDo("a-restart", () => post({cmd: "restart"}));
+amenuDo("a-about", () => openAbout());
+
+// The environment chooser (Ctrl+O): each opens in its own window (or comes to the front).
+const envv = document.getElementById("envv"), evQ = document.getElementById("ev-q"), evList = document.getElementById("ev-list");
+let envItems = [], envCurrent = "", envGone = new Set(), envShown = [], envCur = 0, envFromKey = false, envReturn = null;
+const pathKey = (p) => (p || "").replace(/\//g, "\\").toLowerCase();
+function openEnvs(fromKey) {
+  if (!envv.classList.contains("hidden")) { evQ.select(); return; }
+  closeBm(false);
+  envFromKey = !!fromKey;
+  envReturn = fromKey ? null : document.activeElement;
+  envItems = []; envGone = new Set(); envCur = 0; evQ.value = "";
+  envv.classList.remove("hidden");
+  bmModal();
+  renderEnvs();
+  post({cmd: "envList"});
+  evQ.focus();
+}
+function closeEnvs(giveBack) {
+  if (envv.classList.contains("hidden")) return;
+  envv.classList.add("hidden");
+  bmModal();
+  if (giveBack) {
+    if (envFromKey) post({cmd: "focusDoc"});
+    else if (envReturn && envReturn.focus) envReturn.focus();
+  }
+}
+function renderEnvs() {
+  const q = evQ.value.trim();
+  envShown = [];
+  for (const it of envItems) {
+    const m = q ? fuzzy(it.name + "  " + it.place, q) : {score: 0, pos: null};
+    if (m) envShown.push({it, m});
+  }
+  if (q) envShown.sort((a, b) => b.m.score - a.m.score);
+  evList.replaceChildren();
+  if (!envShown.length) {
+    const e = document.createElement("div");
+    e.className = "bm-empty";
+    e.textContent = envItems.length ? "No environment matches." : "Loading…";
+    evList.append(e);
+  }
+  envCur = Math.max(0, Math.min(envCur, envShown.length - 1));
+  envShown.forEach(({it, m}, i) => {
+    const row = document.createElement("div");
+    const gone = envGone.has(it.state), here = pathKey(it.state) === pathKey(envCurrent);
+    row.className = "ev-row" + (i === envCur ? " cur" : "") + (gone ? " gone" : "");
+    const txt = document.createElement("div"); txt.className = "txt";
+    const nm = document.createElement("div"); nm.className = "nm";
+    const pl = document.createElement("div"); pl.className = "pl";
+    // Matched letters are marked in the name and the place (fuzzy ran over both, joined).
+    nm.append(marked(it.name, m.pos, 0));
+    pl.append("\u200e", marked(it.place, m.pos, it.name.length + 2), "\u200e");
+    pl.title = it.place;
+    txt.append(nm, pl);
+    row.append(txt);
+    if (here || gone) {
+      const st = document.createElement("span");
+      st.className = "st" + (here ? " here" : "");
+      st.textContent = here ? "this window" : "not available";
+      row.append(st);
+    }
+    if (!here) {
+      const x = document.createElement("button");
+      x.className = "fg"; x.textContent = "×"; x.title = "Remove from this list (its state is kept)";
+      x.onclick = (ev) => { ev.stopPropagation(); forgetEnv(it); };
+      row.append(x);
+    }
+    row.onclick = () => openEnv(it);
+    row.onmousemove = () => { if (envCur !== i) { envCur = i; for (const [j, el] of [...evList.children].entries()) el.classList.toggle("cur", j === i); } };
+    evList.append(row);
+  });
+  const c = evList.children[envCur];
+  if (c && envShown.length) c.scrollIntoView({block: "nearest"});
+}
+function openEnv(it) {
+  if (!it) return;
+  closeEnvs(pathKey(it.state) === pathKey(envCurrent));
+  post({cmd: "envOpen", state: it.state});
+}
+function forgetEnv(it) {
+  post({cmd: "envForget", state: it.state});
+  envItems = envItems.filter((x) => x !== it);
+  renderEnvs();
+}
+evQ.addEventListener("input", () => { envCur = 0; renderEnvs(); });
+envv.addEventListener("keydown", (e) => {
+  const cur = envShown[envCur] && envShown[envCur].it;
+  switch (e.key) {
+    case "ArrowDown": envCur = Math.min(envShown.length - 1, envCur + 1); renderEnvs(); break;
+    case "ArrowUp": envCur = Math.max(0, envCur - 1); renderEnvs(); break;
+    case "Enter": openEnv(cur); break;
+    case "Escape": closeEnvs(true); break;
+    case "Delete":
+      if (!cur || pathKey(cur.state) === pathKey(envCurrent) || (evQ.value && evQ.selectionStart !== evQ.value.length)) return;
+      forgetEnv(cur);
+      break;
+    default: return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+});
+envv.querySelector(".bm-x").onclick = () => closeEnvs(true);
+envv.querySelector(".ev-open").onclick = () => openEnv(envShown[envCur] && envShown[envCur].it);
+envv.querySelector(".ev-new").onclick = () => { closeEnvs(false); post({cmd: "envNew"}); };
+envv.addEventListener("mousedown", (e) => { if (e.target === envv) closeEnvs(true); });
+
+// About.
+const aboutEl = document.getElementById("about");
+let aboutInfo = {};
+function openAbout() {
+  closeBm(false); closeEnvs(false);
+  const a = aboutInfo, body = aboutEl.querySelector(".ab-body");
+  body.replaceChildren();
+  const add = (cls, text) => { const d = document.createElement("div"); d.className = cls; d.textContent = text; body.append(d); };
+  add("ab-name", "Condor " + (a.version || ""));
+  add("ab-tag", "A read-only viewer for folders of documents");
+  for (const [k, v] of [["Build", a.build + (a.commit ? " · " + a.commit : "")], ["Built", a.built], ["Environment", a.env], ["State", a.state], ["Program", a.exe], ["Licence", "MIT or Apache-2.0"]]) {
+    if (!v) continue;
+    add("k", k); add("v", v);
+  }
+  aboutEl.classList.remove("hidden");
+  bmModal();
+  aboutEl.querySelector(".ab-ok").focus();
+}
+function closeAbout() { if (aboutEl.classList.contains("hidden")) return; aboutEl.classList.add("hidden"); bmModal(); }
+aboutEl.querySelector(".ab-ok").onclick = closeAbout;
+aboutEl.querySelector(".ab-copy").onclick = () => {
+  const a = aboutInfo;
+  navigator.clipboard.writeText(`Condor ${a.version} (build ${a.build}, ${a.commit}, built ${a.built})`).catch(() => {});
+};
+aboutEl.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); closeAbout(); } });
+aboutEl.addEventListener("mousedown", (e) => { if (e.target === aboutEl) closeAbout(); });
 
 window.condor = {
   recv(msg) {
@@ -1762,6 +1980,7 @@ window.condor = {
         tags = msg.tags || {};
         tagFilter = msg.tagFilter || [];
         bookmarks = msg.bookmarks || [];
+        aboutInfo = msg.about || {};
         treeMode = "";
         renderTagbar();
         lastDpr = devicePixelRatio;
@@ -1797,6 +2016,15 @@ window.condor = {
         if (msg.open) openBm(true);
         break;
       case "bookmarkNew": openBme(msg.bookmark, true); break;
+      case "envChooser": openEnvs(true); break;
+      case "envs":
+        envItems = msg.items || []; envCurrent = msg.current || "";
+        if (!envv.classList.contains("hidden")) renderEnvs();
+        break;
+      case "envCheck":
+        if (msg.ok) envGone.delete(msg.state); else envGone.add(msg.state);
+        if (!envv.classList.contains("hidden")) renderEnvs();
+        break;
       case "bookmarkStatus": bmStatus = msg.status || {}; if (!bmv.classList.contains("hidden")) renderBm(); break;
     }
   }

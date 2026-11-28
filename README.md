@@ -76,7 +76,7 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
   one, reselecting the text. F2 edits, Del twice deletes. Each bookmark records the file's
   size, time and a hash of its contents; one whose file has changed since is marked
   **changed** (and opens at the nearest match of its text), or **missing**. Kept in the
-  environment. Works in Condor's own views (not the Windows previewer); Ctrl+D and Ctrl+K
+  environment. Works in Condor's own views (not the Windows previewer); Ctrl+D, Ctrl+K and Ctrl+O
   work from anywhere in Condor's windows, like F6.
 - Hiding: right-click → Hide (or "Hidden" in a document's # box) takes a file or folder out
   of the tree and out of search results, e.g. old revisions. The ⊘ N hidden chip above the
@@ -118,6 +118,12 @@ tags, scroll positions, window placement.
 With `--env` or `--state`, a `FOLDER` is added to that environment as a root.
 
 Each environment opens in one window: starting it again brings that window to the front.
+From inside Condor, **Ctrl+O** (or *Open environment…* in the ☰ menu) lists the known
+environments to switch to (each opens in its own window, or comes to the front), with a
+letters-in-order filter, *New in a folder…*, and Del to drop one from the list. The ☰ menu
+also has bookmarks, adding a folder, filters, settings, *Restart Condor* and *About*
+(version, build, commit, date, and this environment's state file); the title bar shows the
+version.
 A folder that is slow to answer (a network share) shows a waiting window you can leave
 for the list; a missing one returns to the list with a note. Documents slow to arrive
 show "loading…" in their pane's bar while everything else stays usable.
