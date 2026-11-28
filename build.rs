@@ -25,6 +25,7 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/condor.res");
     println!("cargo:rerun-if-changed=.git/HEAD");
     println!("cargo:rerun-if-changed=.git/index");
+    println!("cargo:rerun-if-changed=.git/logs/HEAD");
     let target = std::env::var("TARGET").unwrap_or_default();
     if target.contains("windows") && target.contains("msvc") {
         let res = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets").join("condor.res");
