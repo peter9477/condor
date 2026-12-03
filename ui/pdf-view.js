@@ -140,16 +140,20 @@ async function drawNow(p) {
     }
     l.append(e);
   }
-  // Sticky notes pdf.js has no picture for (LibreOffice's, for one): an icon of our own.
-  for (const c of p.notes || []) {
-    if (c.a.subtype !== "Text" || c.a.hasAppearance || c.reply) continue;
-    const [x1, y1, x2, y2] = vp.convertToViewportRectangle(c.a.rect);
+  // Sticky notes pdf.js has no picture for (LibreOffice's, for one): an icon of our own in the
+  // page's right margin, level with the comment (so it covers no text), one under another.
+  let below = -Infinity;
+  for (const c of (p.notes || []).filter((c) => c.a.subtype === "Text" && !c.a.hasAppearance && !c.reply)
+    .map((c) => ({c, y: Math.min(...[1, 3].map((k) => vp.convertToViewportPoint(c.a.rect[0], c.a.rect[k])[1]))}))
+    .sort((a, b) => a.y - b.y)) {
     const e = document.createElement("div");
     e.className = "note-icon";
     e.textContent = "\u{1F5E8}";
-    // Just above where the comment is anchored, to cover as little text as can be.
-    Object.assign(e.style, {left: Math.min(x1, x2) + "px", top: Math.min(y1, y2) - 9 + "px"});
-    e.onclick = () => showNote(c, true);
+    const y = Math.max(c.y, below + 2);
+    below = y + 16;
+    Object.assign(e.style, {left: vp.width - 22 + "px", top: y + "px"});
+    e.onmouseenter = () => { if (!popPinned) showNote(c.c, false); };
+    e.onclick = () => showNote(c.c, true);
     l.append(e);
   }
   if (p.links) p.links.replaceWith(l); else p.div.append(l);
@@ -480,7 +484,7 @@ function showNote(c, pin) {
 }
 function hideNote() { pop.hidden = true; popFor = null; popPinned = false; }
 addEventListener("mousemove", (e) => {
-  if (popPinned) return;
+  if (popPinned || (e.target.closest && e.target.closest(".note-icon"))) return;
   const pg = e.target.closest && e.target.closest(".page");
   const p = pg && pages.find((q) => q.div === pg);
   let best = null, area = Infinity;
