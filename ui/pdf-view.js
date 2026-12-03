@@ -43,8 +43,8 @@ function edgeLink(label) {
 }
 
 function room() {
-  const toc = document.getElementById("toc");
-  return document.documentElement.clientWidth - (toc && !toc.hidden ? toc.offsetWidth : 0) - 2 * GAP;
+  const toc = document.getElementById("toc"), cm = document.getElementById("cmts");
+  return document.documentElement.clientWidth - (toc && !toc.hidden ? toc.offsetWidth : 0) - (cm && !cm.hidden ? cm.offsetWidth : 0) - 2 * GAP;
 }
 
 // Size every page for the current scale, keeping the reader's place.
@@ -94,6 +94,7 @@ async function drawNow(p) {
   const page = await pdf.getPage(p.n);
   if (p.drawn !== s) return;
   const vp = page.getViewport({scale: s});
+  p.vp = vp;
   const dpr = window.devicePixelRatio || 1;
   const c = document.createElement("canvas");
   c.width = Math.floor(vp.width * dpr);
@@ -137,6 +138,17 @@ async function drawNow(p) {
       e.href = "#";
       e.onclick = (ev) => { ev.preventDefault(); toDest(a.dest); };
     }
+    l.append(e);
+  }
+  // Sticky notes pdf.js has no picture for (LibreOffice's, for one): an icon of our own.
+  for (const c of p.notes || []) {
+    if (c.a.subtype !== "Text" || c.a.hasAppearance || c.reply) continue;
+    const [x1, y1, x2, y2] = vp.convertToViewportRectangle(c.a.rect);
+    const e = document.createElement("div");
+    e.className = "note-icon";
+    e.textContent = "\u{1F5E8}";
+    Object.assign(e.style, {left: Math.min(x1, x2) + "px", top: Math.min(y1, y2) + "px"});
+    e.onclick = () => showNote(c, true);
     l.append(e);
   }
   if (p.links) p.links.replaceWith(l); else p.div.append(l);
@@ -250,6 +262,239 @@ async function contents() {
   try { saved = localStorage.getItem("condor-pdf-toc"); } catch (e) {}
   if (saved === "1") show(true);
 }
+
+// ----- Comments: sticky notes, highlights and other markup people added, with what they wrote.
+// pdf.js draws their marks on the page; their text shows on hovering over one, and in a list
+// (the bar's comment button) that goes to each.
+const KIND = {Text: "Note", FreeText: "Text box", Highlight: "Highlight", Underline: "Underline", Squiggly: "Squiggly underline",
+  StrikeOut: "Strike-out", Caret: "Insertion", Stamp: "Stamp", Ink: "Drawing", Line: "Line", Square: "Box", Circle: "Circle",
+  Polygon: "Shape", PolyLine: "Lines", FileAttachment: "Attachment", Sound: "Sound"};
+const MARKUP = new Set(["Highlight", "Underline", "Squiggly", "StrikeOut"]);
+const comments = [];   // {p, a, kind, author, date, text, quote, replies, reply}, in page order
+let cmBtn = null, cmPanel = null, cmList = null;
+
+const strOf = (o, s) => ((o && o.str) || s || "").trim();
+// "D:20231114093000+01'00'" -> a local date and time (its zone ignored).
+function pdfDate(d) {
+  const m = /^(?:D:)?(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?/.exec(d || "");
+  if (!m || +m[1] < 1900) return "";
+  const t = new Date(+m[1], (+m[2] || 1) - 1, +m[3] || 1, +m[4] || 0, +m[5] || 0);
+  return t.toLocaleString(undefined, {year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+}
+
+// The text under a highlight (or other markup): the parts of the page's text items its
+// quadrilaterals cover, line by line.
+async function quoteOf(p, a) {
+  const q = a.quadPoints;
+  if (!q || q.length < 8) return "";
+  const t = await pageText(p);
+  const parts = [];
+  for (let k = 0; k + 7 < q.length; k += 8) {
+    const xs = [q[k], q[k + 2], q[k + 4], q[k + 6]], ys = [q[k + 1], q[k + 3], q[k + 5], q[k + 7]];
+    const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+    let line = "";
+    for (const it of t.items) {
+      if (!it.str || !it.transform) continue;
+      const x = it.transform[4], y = it.transform[5], w = it.width, h = it.height || Math.abs(it.transform[3]) || 10;
+      const mid = y + h * 0.35;
+      if (mid < by0 || mid > by1 || w <= 0) continue;
+      const o0 = Math.max(x, bx0), o1 = Math.min(x + w, bx1);
+      if (o1 - o0 < Math.min(2, w / 2)) continue;
+      line += sliceCovered(it.str, (o0 - x) / w, (o1 - x) / w);
+    }
+    if (line.trim()) parts.push(line.trim());
+  }
+  return parts.join(" ").replace(/\s+/g, " ");
+}
+
+// The characters of `str` whose middles lie between fractions f0 and f1 of its width (widths
+// measured in a sans-serif font, so a narrow "l" or "i" counts as narrow).
+const measure = document.createElement("canvas").getContext("2d");
+measure.font = "100px Arial, Helvetica, sans-serif";
+function sliceCovered(str, f0, f1) {
+  const total = measure.measureText(str).width || 1;
+  let a = -1, b = -1;
+  for (let i = 0; i < str.length; i++) {
+    const mid = (measure.measureText(str.slice(0, i)).width + measure.measureText(str[i]).width / 2) / total;
+    if (mid >= f0 - 0.002 && mid <= f1 + 0.002) { if (a < 0) a = i; b = i; }
+  }
+  return a < 0 ? "" : str.slice(a, b + 1);
+}
+
+// Every page's comments, read in the background once the document shows.
+async function scanComments() {
+  const byId = new Map();
+  for (const p of pages) {
+    let annots = [];
+    try { annots = await (await pdf.getPage(p.n)).getAnnotations({intent: "display"}); } catch (e) {}
+    p.notes = [];
+    for (const a of annots) {
+      if (!KIND[a.subtype]) continue;
+      const text = strOf(a.contentsObj, a.contents);
+      // Marks with nothing written on them are just drawing, except highlights and the like
+      // (worth listing for the passage they mark) and notes.
+      if (!text && !MARKUP.has(a.subtype) && a.subtype !== "Text" && a.subtype !== "FreeText") continue;
+      const c = {p, a, kind: KIND[a.subtype], author: strOf(a.titleObj, a.title).replace(/[,\s]+$/, ""), date: pdfDate(a.modificationDate || a.creationDate),
+        text, quote: MARKUP.has(a.subtype) ? await quoteOf(p, a).catch(() => "") : "", replies: [], reply: false};
+      byId.set(a.id, c);
+      p.notes.push(c);
+      if (a.inReplyTo && byId.has(a.inReplyTo) && a.replyType !== "Group") {
+        c.reply = true;
+        byId.get(a.inReplyTo).replies.push(c);
+      } else {
+        comments.push(c);
+      }
+    }
+    if (p.notes.length && p.drawn) { p.drawn = 0; draw(p); } // its note icons
+    if (comments.length) showCommentCount();
+  }
+}
+
+function showCommentCount() {
+  if (!cmBtn) {
+    cmBtn = document.createElement("button");
+    cmBtn.className = "cm";
+    cmBtn.title = "Comments and markup";
+    cmBtn.onclick = () => showComments(cmPanel ? cmPanel.hidden : true);
+    bar.insertBefore(cmBtn, bar.firstChild);
+    let saved = null;
+    try { saved = localStorage.getItem("condor-pdf-cmts"); } catch (e) {}
+    if (saved === "1") showComments(true);
+  }
+  cmBtn.textContent = "\u{1F5E8} " + comments.length;
+  if (cmPanel && !cmPanel.hidden) fillComments();
+}
+
+function commentLine(c, el) {
+  const head = document.createElement("div");
+  head.className = "cm-head";
+  head.textContent = [c.kind, c.author, c.date].filter(Boolean).join(" \u00b7 ");
+  el.append(head);
+  if (c.quote) {
+    const q = document.createElement("div");
+    q.className = "cm-quote";
+    q.textContent = "\u201c" + c.quote + "\u201d";
+    el.append(q);
+  }
+  if (c.text) {
+    const t = document.createElement("div");
+    t.className = "cm-text";
+    t.textContent = c.text;
+    el.append(t);
+  }
+  for (const r of c.replies) {
+    const d = document.createElement("div");
+    d.className = "cm-reply";
+    commentLine(r, d);
+    el.append(d);
+  }
+}
+
+function fillComments() {
+  cmList.replaceChildren();
+  let last = 0;
+  for (const c of comments) {
+    if (c.p.n !== last) {
+      last = c.p.n;
+      const h = document.createElement("div");
+      h.className = "cm-page";
+      h.textContent = "Page " + last;
+      cmList.append(h);
+    }
+    const a = document.createElement("a");
+    commentLine(c, a);
+    a.onclick = () => goToComment(c);
+    cmList.append(a);
+  }
+}
+
+function showComments(on) {
+  if (!cmPanel) {
+    cmPanel = document.createElement("nav");
+    cmPanel.id = "cmts";
+    cmPanel.hidden = true;
+    const head = document.createElement("div");
+    head.className = "toc-head";
+    head.textContent = "Comments";
+    const close = document.createElement("button");
+    close.textContent = "\u00d7";
+    close.title = "Close";
+    close.onclick = () => showComments(false);
+    head.append(close);
+    cmList = document.createElement("div");
+    cmPanel.append(head, cmList);
+    document.body.append(cmPanel);
+  }
+  cmPanel.hidden = !on;
+  document.body.classList.toggle("cmts-open", on);
+  cmBtn.classList.toggle("on", on);
+  try { localStorage.setItem("condor-pdf-cmts", on ? "1" : "0"); } catch (e) {}
+  if (on) fillComments();
+  layout();
+}
+
+// Where a comment is on its page, in CSS px from the page's corner.
+function noteBox(c) {
+  const vp = c.p.vp && c.p.drawn === scale ? c.p.vp : null;
+  const [x1, y1, x2, y2] = vp ? vp.convertToViewportRectangle(c.a.rect)
+    : [(c.a.rect[0]) * scale, (c.p.top - c.a.rect[3]) * scale, c.a.rect[2] * scale, (c.p.top - c.a.rect[1]) * scale];
+  return {x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1)};
+}
+
+async function goToComment(c) {
+  const b = noteBox(c);
+  goTo(c.p.n - 1, Math.max(0, b.y / scale - innerHeight / 3 / scale));
+  await draw(c.p);
+  const f = document.createElement("div");
+  f.className = "note-flash";
+  const nb = noteBox(c);
+  Object.assign(f.style, {left: nb.x - 3 + "px", top: nb.y - 3 + "px", width: nb.w + 6 + "px", height: nb.h + 6 + "px"});
+  c.p.div.append(f);
+  setTimeout(() => f.remove(), 1600);
+  showNote(c, true);
+}
+
+// The pop-up with a comment's text: while hovering over its mark, or pinned (from the list or
+// a note icon) until the next click elsewhere or Esc.
+const pop = document.createElement("div");
+pop.id = "note-pop";
+pop.hidden = true;
+let popFor = null, popPinned = false;
+function showNote(c, pin) {
+  popFor = c;
+  popPinned = !!pin;
+  pop.replaceChildren();
+  commentLine(c, pop);
+  pop.hidden = false;
+  const r = c.p.div.getBoundingClientRect(), b = noteBox(c);
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let x = r.left + b.x, y = r.top + b.y + b.h + 6;
+  if (y + h > innerHeight - 8) y = r.top + b.y - h - 6;
+  pop.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px";
+  pop.style.top = Math.max(8, y) + "px";
+}
+function hideNote() { pop.hidden = true; popFor = null; popPinned = false; }
+addEventListener("mousemove", (e) => {
+  if (popPinned) return;
+  const pg = e.target.closest && e.target.closest(".page");
+  const p = pg && pages.find((q) => q.div === pg);
+  let best = null, area = Infinity;
+  if (p && p.notes) {
+    const r = pg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    for (const c of p.notes) {
+      if (c.reply) continue;
+      const b = noteBox(c);
+      if (x >= b.x - 2 && x <= b.x + b.w + 2 && y >= b.y - 2 && y <= b.y + b.h + 2 && b.w * b.h < area) { best = c; area = b.w * b.h; }
+    }
+  }
+  if (best && best !== popFor) showNote(best, false);
+  else if (!best && popFor) hideNote();
+}, {passive: true});
+addEventListener("mousedown", (e) => { if (popPinned && !pop.contains(e.target) && !(e.target.closest && e.target.closest("#cmts, .note-icon"))) hideNote(); });
+addEventListener("scroll", () => { if (!pop.hidden) hideNote(); }, {passive: true});
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !pop.hidden) { e.preventDefault(); e.stopPropagation(); hideNote(); }
+}, true);
 
 // Zoom: − / + in the corner, Ctrl+wheel, Ctrl+= / Ctrl+- (Ctrl+0: fit again).
 const bar = document.createElement("div");
@@ -565,7 +810,7 @@ function showPage() {
   msg.hidden = true;
   bar.append(edgeLink("Edge"));
   bar.insertBefore(fbtnSearch(), bar.firstChild);
-  document.body.append(bar, findBox);
+  document.body.append(bar, findBox, pop);
   layout();
   await contents().catch(() => {});
   addEventListener("resize", () => layout());
@@ -579,6 +824,7 @@ function showPage() {
   else if (window.__condor) window.__condor.again();
   redraw();
   showPage();
+  scanComments().catch(() => {});
   // Left/Right, Ctrl+PgUp/PgDn (ui/content.js): to the next page's top, or back to this
   // page's top, then the one before.
   window.__condorPage = (dir) => {

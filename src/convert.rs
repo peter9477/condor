@@ -64,10 +64,26 @@ fn cache_dir() -> PathBuf {
     crate::platform::local_data_dir().join("converted")
 }
 
+/// Changes when conversions change (so older cached PDFs are made again): 2 keeps comments.
+const CONVERSION: u32 = 2;
+
+/// LibreOffice's PDF export for the application that opens `path`, keeping comments (as PDF
+/// annotations, which Condor's PDF view lists).
+fn pdf_filter(path: &str) -> String {
+    let app = match ext_of(path).as_str() {
+        "xls" | "xlsx" | "xlsm" | "xlsb" | "xlt" | "xltx" | "ods" | "csv" => "calc",
+        "ppt" | "pptx" | "pptm" | "pps" | "ppsx" | "odp" => "impress",
+        "vsd" | "vsdx" | "vsdm" | "vdx" | "odg" | "pub" => "draw",
+        _ => "writer",
+    };
+    format!(r#"pdf:{app}_pdf_Export:{{"ExportNotes":{{"type":"boolean","value":"true"}}}}"#)
+}
+
 /// Where the PDF of this version of `path` is (or would be) cached.
 fn cache_path(path: &str) -> Option<PathBuf> {
     let m = std::fs::metadata(path).ok()?;
     let mut h = std::collections::hash_map::DefaultHasher::new();
+    CONVERSION.hash(&mut h);
     path.hash(&mut h);
     m.len().hash(&mut h);
     m.modified().ok().hash(&mut h);
@@ -102,7 +118,9 @@ pub fn to_pdf(path: &str) -> Result<Vec<u8>, String> {
         .arg("--norestore")
         .arg("--nologo")
         .arg(format!("-env:UserInstallation={profile}"))
-        .args(["--convert-to", "pdf", "--outdir"])
+        .arg("--convert-to")
+        .arg(pdf_filter(path))
+        .arg("--outdir")
         .arg(&work)
         .arg(&copy)
         .stdin(std::process::Stdio::null())

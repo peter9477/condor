@@ -19,6 +19,9 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
   counter, search (⌕ or Ctrl+F: every match highlighted; Enter / Shift+Enter or F3 step
   through them, Esc closes), and zoom (− / +, Ctrl+wheel, Ctrl+= / Ctrl+-, Ctrl+0 to fit the width). **Edge**
   (top right) opens the file in Edge's own viewer instead (Back returns).
+  Comments people added (sticky notes, highlights, underlines, strike-outs, text boxes) show
+  their text, author and date when you hover over them; 🗨 *N* in the bar lists them all by
+  page, with the passage each highlight marks, and goes to one when clicked.
 - `</>` (or Ctrl+U) switches Markdown, HTML and SVG files between the rendered view and
   highlighted source; each file remembers which view you last used.
 - Files Condor can't show (spreadsheets, Word documents, other binaries) get **Open** and
@@ -33,7 +36,7 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
   Condor's built-in view (Word .docx files: rendered as pages, quickly, with the bundled
   [docx-preview](https://github.com/VolodymyrBaydalka/docxjs)); the Windows preview handler
   their application installs (what Explorer's preview pane uses); or converted to PDF by
-  LibreOffice (cached) and shown in the PDF view. ⚙ sets the general choice. The selector in a document's bar
+  LibreOffice (cached, keeping comments, which the PDF view lists) and shown in the PDF view. ⚙ sets the general choice. The selector in a document's bar
   (Built-in | PDF | Windows) switches that file type in all windows (a dot marks the type's
   choice; the settings panel lists these so they can be undone). Its lock keeps the current
   viewer for that one file; while locked, the selector changes only that file.

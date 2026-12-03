@@ -31,6 +31,34 @@ border-bottom: 1px solid #e2e2e2; display: flex; justify-content: space-between;
 #toc a.cur { background: #dde8f7; color: #0b4fa8; }
 #toc .num { color: #777; margin-right: 6px; font-weight: 400; }
 body.toc-open { margin-left: 237px; }
+/* Comments: the list (right), the pop-up, note icons, and the flash on going to one. */
+#cmts { position: fixed; top: 0; right: 0; bottom: 0; width: 300px; z-index: 2; overflow-y: auto; background: #fafafa;
+  border-left: 1px solid #d0d0d0; font: 13px 'Segoe UI', system-ui, sans-serif; color: #222; padding-bottom: 12px; }
+#cmts .toc-head { position: sticky; top: 0; background: #fafafa; font-weight: 600; padding: 9px 10px 7px;
+  border-bottom: 1px solid #e2e2e2; display: flex; justify-content: space-between; align-items: center; z-index: 1; }
+#cmts .toc-head button { border: 0; background: none; font-size: 16px; color: #777; cursor: pointer; padding: 0 4px; border-radius: 4px; }
+#cmts .toc-head button:hover { background: #e6e6e6; color: #222; }
+#cmts .cm-page { color: #777; font-size: 12px; padding: 8px 10px 2px; }
+#cmts a { display: block; padding: 5px 10px 6px; color: inherit; text-decoration: none; cursor: pointer; border-bottom: 1px solid #eee; }
+#cmts a:hover { background: #ececec; }
+body.cmts-open { margin-right: 301px; }
+body.cmts-open #bar, body.cmts-open #find { right: 313px; }
+#bar button.cm { font-size: 13px; white-space: nowrap; }
+#bar button.cm.on { background: #dde8f7; color: #0b4fa8; }
+.cm-head { color: #666; font-size: 12px; }
+.cm-quote { font-style: italic; color: #444; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.cm-text { white-space: pre-wrap; margin-top: 2px; overflow-wrap: anywhere; }
+.cm-reply { margin: 6px 0 0 10px; padding-left: 8px; border-left: 2px solid #ddd; }
+#note-pop { position: fixed; z-index: 4; max-width: 380px; max-height: 50vh; overflow: auto; background: #fffbe6; color: #222;
+  border: 1px solid #d9c56a; border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.2); padding: 7px 10px;
+  font: 13px 'Segoe UI', system-ui, sans-serif; user-select: text; }
+#note-pop[hidden] { display: none; }
+#note-pop .cm-quote { -webkit-line-clamp: 8; }
+.note-icon { position: absolute; pointer-events: auto; width: 20px; height: 20px; font-size: 15px; line-height: 20px; text-align: center;
+  background: #ffe066; border: 1px solid #c9a400; border-radius: 4px; cursor: pointer; }
+.note-flash { position: absolute; z-index: 3; pointer-events: none; border: 2px solid #f08c00; border-radius: 4px;
+  animation: noteflash 1.6s ease-out forwards; }
+@keyframes noteflash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 /* pdf.js text layer (from pdfjs-dist web/pdf_viewer.css, Apache-2.0) */
 .textLayer{
   position:absolute;
