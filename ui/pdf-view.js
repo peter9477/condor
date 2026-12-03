@@ -147,7 +147,8 @@ async function drawNow(p) {
     const e = document.createElement("div");
     e.className = "note-icon";
     e.textContent = "\u{1F5E8}";
-    Object.assign(e.style, {left: Math.min(x1, x2) + "px", top: Math.min(y1, y2) + "px"});
+    // Just above where the comment is anchored, to cover as little text as can be.
+    Object.assign(e.style, {left: Math.min(x1, x2) + "px", top: Math.min(y1, y2) - 9 + "px"});
     e.onclick = () => showNote(c, true);
     l.append(e);
   }
@@ -334,7 +335,11 @@ async function scanComments() {
       // Marks with nothing written on them are just drawing, except highlights and the like
       // (worth listing for the passage they mark) and notes.
       if (!text && !MARKUP.has(a.subtype) && a.subtype !== "Text" && a.subtype !== "FreeText") continue;
-      const c = {p, a, kind: KIND[a.subtype], author: strOf(a.titleObj, a.title).replace(/[,\s]+$/, ""), date: pdfDate(a.modificationDate || a.creationDate),
+      // LibreOffice writes "Name, 2026-11-30, " as the author, and no date of its own.
+      let author = strOf(a.titleObj, a.title).replace(/[,\s]+$/, ""), date = pdfDate(a.modificationDate || a.creationDate);
+      const lo = /^(.*?),\s*(\d{4}-\d\d-\d\d)$/.exec(author);
+      if (lo) { author = lo[1]; date = date || lo[2]; }
+      const c = {p, a, kind: KIND[a.subtype], author, date,
         text, quote: MARKUP.has(a.subtype) ? await quoteOf(p, a).catch(() => "") : "", replies: [], reply: false};
       byId.set(a.id, c);
       p.notes.push(c);

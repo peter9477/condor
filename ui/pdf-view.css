@@ -54,8 +54,8 @@ body.cmts-open #bar, body.cmts-open #find { right: 313px; }
   font: 13px 'Segoe UI', system-ui, sans-serif; user-select: text; }
 #note-pop[hidden] { display: none; }
 #note-pop .cm-quote { -webkit-line-clamp: 8; }
-.note-icon { position: absolute; pointer-events: auto; width: 20px; height: 20px; font-size: 15px; line-height: 20px; text-align: center;
-  background: #ffe066; border: 1px solid #c9a400; border-radius: 4px; cursor: pointer; }
+.note-icon { position: absolute; pointer-events: auto; width: 15px; height: 14px; font-size: 10px; line-height: 14px; text-align: center;
+  background: #ffe066; border: 1px solid #c9a400; border-radius: 3px; cursor: pointer; opacity: .9; }
 .note-flash { position: absolute; z-index: 3; pointer-events: none; border: 2px solid #f08c00; border-radius: 4px;
   animation: noteflash 1.6s ease-out forwards; }
 @keyframes noteflash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
