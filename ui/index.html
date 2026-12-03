@@ -396,6 +396,7 @@ mark.fz { background: none; color: var(--cursor); font-weight: 700; }
       <span class="msg"></span>
       <button class="bb-reload">Reload</button>
       <button class="bb-auto" title="Reload this file automatically from now on">Always auto-reload this file</button>
+      <button class="bb-stop" title="Stop LibreOffice converting this file">Stop</button>
       <button class="bb-open" title="Open in its default application">Open</button>
       <button class="bb-openwith" title="Choose an application to open it with">Open with&#x2026;</button>
       <button class="close bb-close" title="Dismiss">&#x00d7;</button>
@@ -962,6 +963,7 @@ function paneEl(id) {
   q(".bb-auto").onclick = () => { if (p.state.file) post({cmd: "autoReload", path: p.state.file, on: true}); };
   q(".bb-close").onclick = () => send("dismiss");
   q(".bb-open").onclick = () => post({cmd: "openExternal", path: p.bannerMsg.path, with: false});
+  q(".bb-stop").onclick = () => post({cmd: "convertStop", pane: id});
   q(".bb-openwith").onclick = () => post({cmd: "openExternal", path: p.bannerMsg.path, with: true});
   for (const b of group.querySelectorAll(".main-only")) if (MODE !== "main") b.remove();
   panesEl.append(group);
@@ -1074,6 +1076,14 @@ function onHistory(msg) {
   p.group.querySelector(".b-fwd").disabled = !msg.forward;
 }
 
+// "Converting...": how long so far, or waiting for a turn, or a window LibreOffice shows (a
+// dialog it may be stuck on). LibreOffice doesn't say how far it has got.
+function convText(name, m) {
+  if (m.queued) return "Waiting to convert " + name + " (other files are converting)\u2026";
+  const secs = m.secs ? " " + (m.secs < 60 ? m.secs + " s" : Math.floor(m.secs / 60) + " min " + (m.secs % 60) + " s") : "";
+  const win = (m.windows || []).filter((t) => t && !/^LibreOffice$/.test(t));
+  return "Converting " + name + " with LibreOffice\u2026" + secs + (win.length ? " \u2014 it shows \u201c" + win[0] + "\u201d" : "");
+}
 function onBanner(msg) {
   const p = paneEl(msg.pane);
   p.banner.classList.toggle("hidden", !msg.show);
@@ -1084,12 +1094,13 @@ function onBanner(msg) {
   const q = (c) => p.banner.querySelector(c);
   p.banner.classList.toggle("info", open || conv);
   q(".msg").textContent = open ? "Condor can't show " + name + "."
-    : conv ? "Converting " + name + " with LibreOffice\u2026"
+    : conv ? convText(name, msg)
     : msg.deleted ? name + " was deleted or moved. You are viewing the last version loaded."
     : name + " has changed on disk.";
   q(".bb-reload").classList.toggle("hidden", open || conv || !!msg.deleted);
   q(".bb-auto").classList.toggle("hidden", open || conv || !!msg.deleted);
   q(".bb-open").classList.toggle("hidden", !open);
+  q(".bb-stop").classList.toggle("hidden", !conv);
   q(".bb-openwith").classList.toggle("hidden", !open || !msg.openWith);
   q(".bb-close").title = open ? "Dismiss" : "Keep viewing this version";
 }

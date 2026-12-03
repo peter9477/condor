@@ -36,7 +36,10 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
   Condor's built-in view (Word .docx files: rendered as pages, quickly, with the bundled
   [docx-preview](https://github.com/VolodymyrBaydalka/docxjs)); the Windows preview handler
   their application installs (what Explorer's preview pane uses); or converted to PDF by
-  LibreOffice (cached, keeping comments, which the PDF view lists) and shown in the PDF view. ⚙ sets the general choice. The selector in a document's bar
+  LibreOffice (cached, keeping comments, which the PDF view lists) and shown in the PDF view.
+  Up to three convert at once; the bar shows how long one has taken (and any window LibreOffice
+  opens) with **Stop**, and one you've moved away from is stopped after 8 seconds. Condor's
+  LibreOffice doesn't use printers (so an unreachable default printer can't hold it up). ⚙ sets the general choice. The selector in a document's bar
   (Built-in | PDF | Windows) switches that file type in all windows (a dot marks the type's
   choice; the settings panel lists these so they can be undone). Its lock keeps the current
   viewer for that one file; while locked, the selector changes only that file.

@@ -387,6 +387,7 @@ pub fn serve(url_path: &str, query: Option<&str>) -> Resp {
         return match crate::convert::to_pdf(&path) {
             Ok(_) if !raw => pdf_page(&path, "converted&raw"),
             Ok(b) => respond(StatusCode::OK, "application/pdf", None, b),
+            Err(e) if e == "stopped" => message(StatusCode::OK, "Conversion stopped", &format!("{}: reload (F5) to convert it again.", file_name(&path))),
             Err(e) => message(StatusCode::OK, "Can't show this file", &format!("{}: {e}", file_name(&path))),
         };
     }

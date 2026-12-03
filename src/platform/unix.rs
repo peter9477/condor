@@ -206,3 +206,16 @@ pub fn metafile_to_png(_bytes: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 pub fn hotkeys(_window: isize, _f: impl Fn(isize, u8) + Send + 'static) {}
+
+/// A started program and its children (Windows only: elsewhere the child alone is killed).
+pub struct ProcTree;
+
+impl ProcTree {
+    pub fn new(_child: &std::process::Child) -> Option<ProcTree> {
+        None
+    }
+    pub fn kill(&self) {}
+    pub fn window_titles(&self) -> Vec<String> {
+        Vec::new()
+    }
+}

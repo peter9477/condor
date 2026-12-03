@@ -189,6 +189,8 @@ enum Cmd {
     EnvNew,
     /// Drop an environment from the recent list.
     EnvForget { state: String },
+    /// Stop LibreOffice converting the pane's file (the "Converting..." banner's Stop).
+    ConvertStop { pane: Option<PaneId> },
 }
 
 #[derive(PartialEq, Clone, Copy, Debug)]
@@ -1086,6 +1088,11 @@ impl App {
                 }
             }
             Cmd::EnvForget { state } => envs::forget(&state),
+            Cmd::ConvertStop { pane } => {
+                if let Some(path) = self.pane_of(wid, pane).and_then(|id| self.panes[&id].banner.as_ref()).and_then(|b| b["path"].as_str()) {
+                    convert::cancel(path);
+                }
+            }
             Cmd::Restart => {
                 // Collect scroll positions first; the replies arrive as Scroll events.
                 self.poll_scroll();
@@ -1941,7 +1948,11 @@ impl App {
         }
         self.show_loading(now);
         self.reopen_previews(now);
+        let converting = self.convert_status();
         let mut wake = self.next_poll.min(self.next_dir_check);
+        if converting {
+            wake = wake.min(now + Duration::from_secs(1));
+        }
         for p in self.panes.values() {
             if let Some(t) = p.preview_reopen.get() {
                 wake = wake.min(t);
@@ -2141,6 +2152,31 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Tell the converter which files the panes show (it stops converting others), and keep
+    /// the "Converting..." banners up to date: time so far, waiting for a turn, or a window
+    /// LibreOffice has open. True while any pane is converting.
+    fn convert_status(&mut self) -> bool {
+        convert::keep(self.panes.values().filter_map(|p| p.current.as_deref()));
+        let ids: Vec<PaneId> = self.panes.iter().filter(|(_, p)| p.banner.as_ref().map_or(false, |b| b["kind"] == "converting")).map(|(id, _)| *id).collect();
+        for &id in &ids {
+            let Some(b) = self.panes[&id].banner.clone() else { continue };
+            let Some(st) = b["path"].as_str().and_then(convert::status) else { continue };
+            let mut msg = b.clone();
+            msg["secs"] = json!(st.secs);
+            msg["queued"] = json!(st.queued);
+            msg["windows"] = json!(st.windows);
+            if msg != b {
+                // Same size banner: just the text changes (no relayout).
+                if let Some(p) = self.panes.get_mut(&id) {
+                    p.banner = Some(msg.clone());
+                    let wid = p.shell;
+                    self.send_ui(wid, &msg);
+                }
+            }
+        }
+        !ids.is_empty()
     }
 
     /// Say "loading" in the bar of panes whose document is slow to arrive.

@@ -583,3 +583,103 @@ pub fn hotkeys(window: isize, f: impl Fn(isize, u8) + Send + 'static) {
         }
     }
 }
+
+/// A started program and everything it starts in turn (LibreOffice's soffice.exe runs the real
+/// soffice.bin), held in a Windows job object: killed together, and on our exit.
+pub struct ProcTree {
+    job: windows::Win32::Foundation::HANDLE,
+}
+
+// The job handle is only used through this struct's methods.
+unsafe impl Send for ProcTree {}
+
+impl ProcTree {
+    pub fn new(child: &std::process::Child) -> Option<ProcTree> {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::JobObjects::*;
+        unsafe {
+            let job = CreateJobObjectW(None, windows::core::PCWSTR::null()).ok()?;
+            let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let tree = ProcTree { job };
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const std::ffi::c_void,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            )
+            .ok()?;
+            AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())).ok()?;
+            Some(tree)
+        }
+    }
+
+    pub fn kill(&self) {
+        unsafe {
+            let _ = windows::Win32::System::JobObjects::TerminateJobObject(self.job, 1);
+        }
+    }
+
+    fn pids(&self) -> Vec<u32> {
+        use windows::Win32::System::JobObjects::*;
+        // JOBOBJECT_BASIC_PROCESS_ID_LIST: two u32 counts, then the ids (pointer-sized).
+        let mut buf = vec![0usize; 2 + 64];
+        unsafe {
+            if QueryInformationJobObject(
+                Some(self.job),
+                JobObjectBasicProcessIdList,
+                buf.as_mut_ptr() as *mut std::ffi::c_void,
+                (buf.len() * std::mem::size_of::<usize>()) as u32,
+                None,
+            )
+            .is_err()
+            {
+                return Vec::new();
+            }
+        }
+        let n = (buf[0] >> 32) as usize; // NumberOfProcessIdsInList (the second u32)
+        buf[1..1 + n.min(64)].iter().map(|&p| p as u32).collect()
+    }
+
+    /// Titles of the visible windows the tree has open (a dialog it is waiting on).
+    pub fn window_titles(&self) -> Vec<String> {
+        use windows::Win32::Foundation::{HWND, LPARAM};
+        use windows::core::BOOL;
+        use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible};
+        let pids = self.pids();
+        if pids.is_empty() {
+            return Vec::new();
+        }
+        struct Acc {
+            pids: Vec<u32>,
+            out: Vec<String>,
+        }
+        unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+            let acc = &mut *(l.0 as *mut Acc);
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if acc.pids.contains(&pid) && IsWindowVisible(h).as_bool() {
+                let mut b = [0u16; 256];
+                let n = GetWindowTextW(h, &mut b);
+                if n > 0 {
+                    acc.out.push(String::from_utf16_lossy(&b[..n as usize]));
+                }
+            }
+            BOOL(1)
+        }
+        let mut acc = Acc { pids, out: Vec::new() };
+        unsafe {
+            let _ = EnumWindows(Some(each), LPARAM(&mut acc as *mut Acc as isize));
+        }
+        acc.out
+    }
+}
+
+impl Drop for ProcTree {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(self.job);
+        }
+    }
+}
