@@ -521,18 +521,21 @@ window.__condorBusy = true;
   // ("fit page", a setting kept for every document). − / + in the bar, Ctrl+wheel, Ctrl+= / Ctrl+-,
   // Ctrl+0 (or a click on the percentage) to fit the width again.
   const zoomKey = "condor:docxzoom:" + location.pathname;
-  let zoom = 1, fitPage = false, scale = 0, natW = 0, natH = 0, widthFit = 1, label = null, pageBtn = null;
+  let zoom = 1, fitPage = false, scale = 0, natW = 0, widthFit = 1, label = null, pageBtn = null;
   try { zoom = +sessionStorage.getItem(zoomKey) || 1; } catch (e) {}
   try { fitPage = localStorage.getItem("condor-fit-page") === "1"; } catch (e) {}
   const fit = () => {
     const w = out.querySelector(".docx-wrapper");
     const pages = w ? [...w.querySelectorAll("section.docx")] : [];
     if (!pages.length) return;
-    if (!natW) {
-      w.style.zoom = "";
-      for (const p of pages) { p.style.zoom = ""; p._w = p.offsetWidth + 32; p._h = p.offsetHeight + 32; }
-      natW = Math.max(...pages.map((p) => p._w));
+    // Each page's size at 100% (measured each time: pictures and fonts that arrive late grow a page).
+    const wz = +w.style.zoom || 1;
+    for (const p of pages) {
+      const r = p.getBoundingClientRect(), z = wz * (+p.style.zoom || 1);
+      p._w = r.width / z + 32;
+      p._h = r.height / z + 32;
     }
+    natW = Math.max(...pages.map((p) => p._w));
     // Keep the place: the page at the top of the window, and how far into it.
     let at = 0, f = 0;
     if (scale) {
@@ -616,6 +619,11 @@ window.__condorBusy = true;
     zoomControls();
     fit();
     addEventListener("resize", fit);
+    // Fit again once late pictures and fonts are in.
+    let again = 0;
+    const refit = () => { cancelAnimationFrame(again); again = requestAnimationFrame(fit); };
+    out.addEventListener("load", (e) => { if (e.target.tagName === "IMG" || e.target.tagName === "image") refit(); }, true);
+    if (document.fonts) document.fonts.ready.then(refit);
     window.__condorBusy = false;
     if (window.__condor) window.__condor.again();
     // Remember the page in view, so the PDF view (LibreOffice's pages match ours) can open there.
