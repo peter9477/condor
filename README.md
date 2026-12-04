@@ -27,6 +27,8 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
 - Files Condor can't show (spreadsheets, Word documents, other binaries) get **Open** and
   **Open with…** buttons; right-clicking any file in the tree offers the same. Programs and
   scripts ask before running.
+- Leftovers of Windows' hidden file data ("report.pdf:Zone.Identifier", which copying a download
+  into WSL turns into a file of its own) are never shown, in the tree or in search.
 - Search (box above the tree, Ctrl+Shift+F): words are matched against file names,
   folders and contents, including text inside Office files, PDFs and old .doc/.xls files.
   Documents matching every word come first, then matches in the name over the path over

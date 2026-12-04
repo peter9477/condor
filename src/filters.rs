@@ -80,6 +80,9 @@ pub struct DirFilter<'a> {
 impl DirFilter<'_> {
     /// `hidden`: from `platform::is_hidden`.
     pub fn keep(&self, path: &Path, name: &str, is_dir: bool, hidden: bool) -> bool {
+        if stream_leftover(name) {
+            return false;
+        }
         if !self.f.show_hidden && hidden {
             return false;
         }
@@ -101,5 +104,23 @@ impl DirFilter<'_> {
             }
         }
         true
+    }
+}
+
+/// A Windows alternate data stream saved as a file of its own ("report.pdf:Zone.Identifier",
+/// the "downloaded from the internet" mark), as copying into a Linux file system (WSL) leaves
+/// them; WSL shows the ':' as U+F03A. Never shown.
+fn stream_leftover(name: &str) -> bool {
+    name.contains('\u{F03A}') || name.ends_with(":Zone.Identifier")
+}
+
+#[cfg(test)]
+mod stream_tests {
+    #[test]
+    fn leftovers() {
+        assert!(super::stream_leftover("a.pdf\u{F03A}Zone.Identifier"));
+        assert!(super::stream_leftover("a.pdf:Zone.Identifier"));
+        assert!(!super::stream_leftover("Zone.Identifier.txt"));
+        assert!(!super::stream_leftover("a.pdf"));
     }
 }
