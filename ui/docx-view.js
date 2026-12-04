@@ -530,8 +530,8 @@ window.__condorBusy = true;
     if (!pages.length) return;
     if (!natW) {
       w.style.zoom = "";
-      natW = Math.max(...pages.map((p) => p.offsetWidth)) + 32;
-      natH = Math.max(...pages.map((p) => p.offsetHeight)) + 32;
+      for (const p of pages) { p.style.zoom = ""; p._w = p.offsetWidth + 32; p._h = p.offsetHeight + 32; }
+      natW = Math.max(...pages.map((p) => p._w));
     }
     // Keep the place: the page at the top of the window, and how far into it.
     let at = 0, f = 0;
@@ -544,10 +544,17 @@ window.__condorBusy = true;
     const cm = document.getElementById("cmts");
     const room = document.documentElement.clientWidth - (toc && !toc.hidden ? toc.offsetWidth : 0) - (cm && !cm.hidden ? cm.offsetWidth : 0);
     widthFit = Math.min(1, room / natW);
-    const next = fitPage ? Math.min(widthFit, innerHeight / natH) : widthFit * zoom;
     const had = scale;
-    scale = next;
-    w.style.zoom = String(scale);
+    if (fitPage) {
+      // Each page sized to show the whole of it (a page that grew past its paper shrinks more).
+      w.style.zoom = "1";
+      for (const p of pages) p.style.zoom = String(Math.min(4, room / p._w, innerHeight / p._h));
+      scale = +pages[at].style.zoom;
+    } else {
+      for (const p of pages) p.style.zoom = "";
+      scale = widthFit * zoom;
+      w.style.zoom = String(scale);
+    }
     if (had) {
       const r = pages[at].getBoundingClientRect();
       scrollBy({top: r.top + f * r.height - (f ? 0 : 8 * scale), behavior: "instant"});
@@ -555,6 +562,14 @@ window.__condorBusy = true;
     if (label) label.textContent = Math.round(scale * 100) + "%";
     if (pageBtn) pageBtn.classList.toggle("on", fitPage);
   };
+  // With each page fitted, the percentage is the one of the page in view.
+  addEventListener("scroll", () => {
+    if (!fitPage || !label) return;
+    const pages = [...out.querySelectorAll("section.docx")];
+    let at = 0;
+    pages.forEach((p, i) => { if (p.getBoundingClientRect().top < innerHeight / 3) at = i; });
+    if (pages[at]) label.textContent = Math.round(+pages[at].style.zoom * 100) + "%";
+  }, {passive: true});
   const setZoom = (z, page = false) => {
     fitPage = page;
     zoom = Math.max(0.2, Math.min(8, z));
