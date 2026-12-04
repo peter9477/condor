@@ -93,6 +93,26 @@ function pageFields(xml) {
   });
 }
 
+// Table rows deleted with tracked changes: dropped, and a table left with no rows with them.
+// Their comment marks go in an empty deleted paragraph after the table, which deletedParagraphs
+// then moves to the next paragraph.
+function deletedRows(xml) {
+  const MARKS = /<w:commentRange(?:Start|End)\b[^>]*\/>|<w:commentReference\b[^>]*\/>/g;
+  return xml.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, (tbl) => {
+    if (tbl.indexOf("<w:tbl>", 1) >= 0) return tbl; // a table inside a table: leave
+    let marks = "", kept = 0;
+    const out = tbl.replace(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g, (tr) => {
+      const pr = /^<w:tr\b[^>]*>\s*(?:<w:tblPrEx>[\s\S]*?<\/w:tblPrEx>\s*)?<w:trPr>((?:(?!<\/w:trPr>)[\s\S])*)<\/w:trPr>/.exec(tr);
+      if (!pr || !/<w:del\b/.test(pr[1])) { kept++; return tr; }
+      marks += (tr.match(MARKS) || []).map((m) => m.startsWith("<w:commentReference") ? "<w:r>" + m + "</w:r>" : m).join("");
+      return "";
+    });
+    if (out === tbl) return tbl;
+    const carry = marks ? "<w:p><w:pPr><w:rPr><w:del w:id=\"0\"/></w:rPr></w:pPr>" + marks + "</w:p>" : "";
+    return (kept ? out : "") + carry;
+  });
+}
+
 // A paragraph deleted with tracked changes (its mark deleted, and nothing left that isn't) is
 // left by docx-preview as an empty line, or an empty numbered heading. Drop it, as Word does
 // when it hides the markup; its comment marks go to the start of the next paragraph.
@@ -119,7 +139,7 @@ function deletedParagraphs(xml) {
 // Tracked deletions aren't shown, and docx-preview drops everything in them, including the
 // marks where a comment starts or ends and its reference. Keep those marks, just after the deletion.
 function commentsOutOfDeletions(xml) {
-  xml = deletedParagraphs(xml);
+  xml = deletedParagraphs(deletedRows(xml));
   return xml.replace(/<w:del\b(?:[^>]*[^\/>])?>([\s\S]*?)<\/w:del>/g, (whole, inner) => {
     const marks = inner.match(/<w:commentRange(?:Start|End)\b[^>]*\/>|<w:commentReference\b[^>]*\/>/g);
     return marks ? whole + marks.map((m) => m.startsWith("<w:commentReference") ? "<w:r>" + m + "</w:r>" : m).join("") : whole;
