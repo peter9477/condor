@@ -34,7 +34,9 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
   you clear the search (Esc). Uses the tree's filters; extracted text is cached in memory.
 - Office documents (.docx/.doc, .xlsx/.xls, .vsdx/.vsd, .pptx, ...) can be shown three ways:
   Condor's built-in view (Word .docx files: rendered as pages, quickly, with the bundled
-  [docx-preview](https://github.com/VolodymyrBaydalka/docxjs)); the Windows preview handler
+  [docx-preview](https://github.com/VolodymyrBaydalka/docxjs), with page numbers in headers and
+  footers, a page counter, and comments: the text they cover is highlighted, hovering shows them
+  with any replies, and 🗨 *N* lists them all by page); the Windows preview handler
   their application installs (what Explorer's preview pane uses); or converted to PDF by
   LibreOffice (cached, keeping comments, which the PDF view lists) and shown in the PDF view.
   Up to three convert at once; the bar shows how long one has taken (and any window LibreOffice

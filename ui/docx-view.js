@@ -34,7 +34,8 @@ function paginate(root) {
       if (!carry) {
         // (A short line just before table-of-contents entries is their title.)
         const heading = (e) => e && e.tagName === "P" && (/\bdocx_(heading\d|title|subtitle|tocheading)\b/i.test(e.className) ||
-          (e.textContent.trim().length < 60 && /\bdocx_toc\d\b/.test((e.nextElementSibling || {}).className || "")));
+          (e.textContent.trim().length < 60 && !/\bdocx_toc\d\b/.test(e.className) &&
+           /\bdocx_toc\d\b/.test((e.nextElementSibling || {}).className || "")));
         let c = cut;
         while (c > 1 && heading(kids[c - 1])) c--;
         if (c > 0 && c < cut) cut = c;
@@ -59,9 +60,85 @@ function paginate(root) {
     const art = page.querySelector(":scope > article");
     if (art && !art.textContent.trim() && !art.querySelector("img, svg, table")) page.remove();
   }
-  root.querySelectorAll("section.docx").forEach((page, i) => {
-    for (const n of page.querySelectorAll(".docx_pagenumber")) n.textContent = String(i + 1);
+  // Page-number fields (marked by pageFields below) get this page's number, or the count.
+  const all = [...root.querySelectorAll("section.docx")];
+  all.forEach((page, i) => {
+    const w = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+    for (let t; (t = w.nextNode());) {
+      if (t.data.includes("\uE000")) t.data = t.data.replace(/\uE000P/g, String(i + 1)).replace(/\uE000[NS]/g, String(all.length));
+    }
   });
+}
+
+// docx-preview drops simple fields and shows a complex field's saved result (the number the
+// page had when Word last saved it, on every page). Mark PAGE, NUMPAGES and SECTIONPAGES fields
+// with a private-use character and a letter, for paginate to fill in, in the field's own format.
+function pageFields(xml) {
+  const KIND = {PAGE: "P", NUMPAGES: "N", SECTIONPAGES: "S"};
+  const kind = (instr) => KIND[((/^\s*([A-Z]+)/.exec(instr || "") || [])[1] || "")];
+  const rPr = (x) => (/<w:rPr>[\s\S]*?<\/w:rPr>/.exec(x) || [""])[0];
+  const run = (k, x) => "<w:r>" + rPr(x) + "<w:t>\uE000" + k + "</w:t></w:r>";
+  xml = xml.replace(/<w:fldSimple\b([^>]*?)(?:\/>|>([\s\S]*?)<\/w:fldSimple>)/g, (whole, attrs, inner) => {
+    const k = kind((/\bw:instr="([^"]*)"/.exec(attrs) || [])[1]);
+    return k ? run(k, inner || "") : whole;
+  });
+  return xml.replace(/<w:r\b[^>]*>(?:(?!<\/w:r>)[\s\S])*?<w:fldChar\b[^>]*w:fldCharType="begin"[\s\S]*?<w:fldChar\b[^>]*w:fldCharType="end"[^>]*\/>[\s\S]*?<\/w:r>/g, (whole) => {
+    if (whole.split('w:fldCharType="begin"').length !== 2) return whole; // nested fields: leave
+    const instr = [...whole.matchAll(/<w:instrText\b[^>]*>([^<]*)<\/w:instrText>/g)].map((m) => m[1]).join("");
+    const k = kind(instr);
+    if (!k) return whole;
+    const result = whole.split('w:fldCharType="separate"')[1] || "";
+    const shown = /<w:r\b[^>]*>(?:(?!<\/w:r>)[\s\S])*?<w:t\b/.exec(result);
+    return run(k, shown ? shown[0] : whole);
+  });
+}
+
+// Comments: docx-preview (renderComments) puts each one's author, date and text in a pop-over
+// after its reference mark, and HTML comments where its range starts and ends. Before paginating
+// (and caching), keep the comments' data in a hidden #cm-data, mark the text each covers
+// (span.cm-hl, data-c: the ids of the comments over it), and leave span.cm-at where the reference was.
+function gatherComments(root) {
+  const data = document.createElement("div");
+  data.id = "cm-data";
+  data.hidden = true;
+  const refs = [], wraps = [], open = new Set();
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) {
+    if (n.nodeType === Node.TEXT_NODE) {
+      if (open.size && n.data.trim() && !n.parentElement.closest(".docx-comment-popover")) wraps.push([n, [...open].join(" ")]);
+      continue;
+    }
+    let m;
+    if ((m = /^start of comment #(\S+)$/.exec(n.data))) open.add(m[1]);
+    else if ((m = /^end of comment #(\S+)$/.exec(n.data))) open.delete(m[1]);
+    else if ((m = /^comment #(\S+) by ([\s\S]*) on (\S*)$/.exec(n.data))) refs.push({n, id: m[1], author: m[2], date: m[3]});
+  }
+  for (const [t, ids] of wraps) {
+    const s = document.createElement("span");
+    s.className = "cm-hl";
+    s.dataset.c = ids;
+    t.replaceWith(s);
+    s.append(t);
+  }
+  for (const r of refs) {
+    const mark = r.n.nextSibling, pop = mark && mark.nextSibling;
+    const at = document.createElement("span");
+    at.className = "cm-at";
+    at.dataset.c = r.id;
+    r.n.replaceWith(at);
+    const d = document.createElement("div");
+    d.dataset.c = r.id;
+    d.dataset.author = r.author;
+    const dt = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(r.date);
+    d.dataset.date = dt ? dt[1] + " " + dt[2] : "";
+    if (pop && pop.classList && pop.classList.contains("docx-comment-popover")) {
+      d.textContent = [...pop.children].slice(2).map((e) => e.textContent).join("\n").trim();
+      pop.remove();
+    }
+    if (mark && mark.classList && mark.classList.contains("docx-comment-ref")) mark.remove();
+    data.append(d);
+  }
+  if (refs.length) root.append(data);
 }
 
 // The contents menu, in a panel that stays open beside the pages and marks the current
@@ -156,6 +233,164 @@ function contents(root) {
   if (saved === "1") show(true);
 }
 
+// The bar (top right): the page in view of the page count, and the comments' button. The list
+// of comments (by page) opens on the right; hovering over commented text shows its comments,
+// and a click in the list goes to the text and pins them until a click elsewhere or Esc.
+function bar(root, pages) {
+  const b = document.createElement("div");
+  b.id = "bar";
+  const pg = document.createElement("span");
+  pg.className = "pg";
+  pg.title = "Page";
+  b.append(pg);
+  document.body.append(b);
+  const showPage = () => {
+    let n = 1;
+    pages.forEach((p, i) => { if (p.getBoundingClientRect().top < innerHeight / 3) n = i + 1; });
+    pg.textContent = n + " / " + pages.length;
+  };
+  showPage();
+  addEventListener("scroll", showPage, {passive: true});
+  addEventListener("resize", showPage);
+
+  const data = root.querySelector("#cm-data");
+  if (!data) return;
+  const spans = {};
+  for (const e of root.querySelectorAll(".cm-hl, .cm-at")) {
+    for (const id of e.dataset.c.split(" ")) (spans[id] = spans[id] || []).push(e);
+  }
+  const byId = {};
+  const all = [...data.children].map((d) => {
+    const id = d.dataset.c, els = (spans[id] || []).filter((e) => e.classList.contains("cm-hl"));
+    const at = els[0] || (spans[id] || [])[0];
+    const page = at ? pages.indexOf(at.closest("section.docx")) + 1 : 0;
+    return byId[id] = {id, author: d.dataset.author, date: d.dataset.date, text: d.textContent, els, at, page,
+      quote: els.map((e, i) => (i && e.closest("p, td") !== els[i - 1].closest("p, td") ? " " : "") + e.textContent)
+        .join("").replace(/\s+/g, " ").trim(), replies: []};
+  });
+  // Word keeps a reply as a comment over the same text, just after the one it answers.
+  const list = [];
+  for (const c of all) {
+    const prev = list[list.length - 1];
+    if (prev && c.els.length && c.els.length === prev.els.length && c.els.every((e, i) => e === prev.els[i])) prev.replies.push(c);
+    else list.push(c);
+  }
+  const line = (c, el) => {
+    const head = document.createElement("div");
+    head.className = "cm-head";
+    head.textContent = [c.author, c.date].filter(Boolean).join(" \u00b7 ");
+    el.append(head);
+    if (c.quote && !c.reply) {
+      const q = document.createElement("div");
+      q.className = "cm-quote";
+      q.textContent = "\u201c" + c.quote + "\u201d";
+      el.append(q);
+    }
+    if (c.text) {
+      const t = document.createElement("div");
+      t.className = "cm-text";
+      t.textContent = c.text;
+      el.append(t);
+    }
+    for (const r of c.replies) {
+      const d = document.createElement("div");
+      d.className = "cm-reply";
+      line({...r, reply: true}, d);
+      el.append(d);
+    }
+  };
+  const pop = document.createElement("div");
+  pop.id = "note-pop";
+  pop.hidden = true;
+  document.body.append(pop);
+  let popFor = null, pinned = false;
+  const showNote = (cs, near, pin) => {
+    popFor = near;
+    pinned = !!pin;
+    pop.replaceChildren();
+    cs.forEach((c, i) => {
+      const d = document.createElement("div");
+      if (i) d.className = "cm-next";
+      line(c, d);
+      pop.append(d);
+    });
+    pop.hidden = false;
+    const r = near.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    let y = r.bottom + 6;
+    if (y + h > innerHeight - 8) y = r.top - h - 6;
+    pop.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+    pop.style.top = Math.max(8, y) + "px";
+  };
+  const hideNote = () => { pop.hidden = true; popFor = null; pinned = false; };
+  addEventListener("mouseover", (e) => {
+    if (pinned || pop.contains(e.target)) return;
+    const hl = e.target.closest && e.target.closest(".cm-hl");
+    if (!hl) { if (popFor) hideNote(); return; }
+    if (hl === popFor) return;
+    const cs = list.filter((c) => c.els.includes(hl));
+    if (cs.length) showNote(cs, hl, false); else hideNote();
+  }, {passive: true});
+  addEventListener("mousedown", (e) => { if (pinned && !pop.contains(e.target) && !(e.target.closest && e.target.closest("#cmts"))) hideNote(); });
+  addEventListener("scroll", () => { if (!pop.hidden && !pinned) hideNote(); }, {passive: true});
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !pop.hidden) { e.preventDefault(); e.stopPropagation(); hideNote(); }
+  }, true);
+
+  const go = (c) => {
+    if (!c.at) return;
+    c.at.scrollIntoView({block: "center", behavior: "instant"});
+    for (const e of c.els) {
+      e.classList.remove("cm-flash");
+      void e.offsetWidth;
+      e.classList.add("cm-flash");
+    }
+    requestAnimationFrame(() => showNote([c], c.els[0] || c.at, true));
+  };
+  const btn = document.createElement("button");
+  btn.className = "cm";
+  btn.title = "Comments";
+  btn.textContent = "\u{1F5E8} " + all.length;
+  b.append(btn);
+  const panel = document.createElement("nav");
+  panel.id = "cmts";
+  panel.hidden = true;
+  const head = document.createElement("div");
+  head.className = "toc-head";
+  head.textContent = "Comments";
+  const close = document.createElement("button");
+  close.textContent = "\u00d7";
+  close.title = "Close";
+  head.append(close);
+  panel.append(head);
+  let last = -1;
+  for (const c of list) {
+    if (c.page !== last) {
+      last = c.page;
+      const h = document.createElement("div");
+      h.className = "cm-page";
+      h.textContent = c.page ? "Page " + c.page : "";
+      panel.append(h);
+    }
+    const a = document.createElement("a");
+    line(c, a);
+    a.onclick = () => go(c);
+    panel.append(a);
+  }
+  document.body.append(panel);
+  const show = (on) => {
+    panel.hidden = !on;
+    document.body.classList.toggle("cmts-open", on);
+    btn.classList.toggle("on", on);
+    try { localStorage.setItem("condor-docx-cmts", on ? "1" : "0"); } catch (e) {}
+    dispatchEvent(new Event("resize"));
+  };
+  btn.onclick = () => show(panel.hidden);
+  close.onclick = () => show(false);
+  let saved = null;
+  try { saved = localStorage.getItem("condor-docx-cmts"); } catch (e) {}
+  if (saved === "1") show(true);
+}
+
 // Embedded objects (Visio drawings, charts from other programs...) and old-style VML pictures
 // carry a preview picture (<v:imagedata>) that docx-preview doesn't draw. Rewrite each as an
 // ordinary inline picture of that preview, at the size the document gives it.
@@ -196,8 +431,8 @@ async function render(out) {
   let changed = false;
   for (const name of Object.keys(zip.files).filter((n) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n))) {
     const xml = await zip.file(name).async("string");
-    if (!/<w:(object|pict)\b/.test(xml)) continue;
-    const fixed = vmlToPictures(xml);
+    if (!/<w:(object|pict|fldSimple|instrText)\b/.test(xml)) continue;
+    const fixed = pageFields(vmlToPictures(xml));
     if (fixed !== xml) { zip.file(name, fixed); changed = true; }
   }
   const metas = Object.keys(zip.files).filter((n) => /\.(emf|wmf)$/i.test(n));
@@ -210,8 +445,9 @@ async function render(out) {
   }
   await docx.renderAsync(data, out, null, {
     className: "docx", inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: true,
-    experimental: true, renderAltChunks: false, useBase64URL: true,
+    experimental: true, renderAltChunks: false, useBase64URL: true, renderComments: true,
   });
+  gatherComments(out);
   paginate(out);
   if (window.DOCX_SIG) {
     fetch(location.pathname + "?docxcache=" + encodeURIComponent(window.DOCX_SIG), {method: "POST", body: out.innerHTML}).catch(() => {});
@@ -229,7 +465,8 @@ window.__condorBusy = true;
     w.style.zoom = "";
     const need = page.offsetWidth + 32;
     const toc = document.getElementById("toc");
-    const room = document.documentElement.clientWidth - (toc && !toc.hidden ? toc.offsetWidth : 0);
+    const cm = document.getElementById("cmts");
+    const room = document.documentElement.clientWidth - (toc && !toc.hidden ? toc.offsetWidth : 0) - (cm && !cm.hidden ? cm.offsetWidth : 0);
     w.style.zoom = String(Math.min(1, room / need));
   };
   try {
@@ -237,6 +474,7 @@ window.__condorBusy = true;
     // hand them to Condor to cache (images inline, so the copy stands alone).
     if (!window.DOCX_CACHED) await render(out);
     contents(out);
+    bar(out, [...out.querySelectorAll("section.docx")]);
     fit();
     addEventListener("resize", fit);
     window.__condorBusy = false;
