@@ -43,6 +43,8 @@ body.toc-open { margin-left: 237px; }
 #cmts a:hover { background: #ececec; }
 body.cmts-open { margin-right: 301px; }
 body.cmts-open #bar, body.cmts-open #find { right: 313px; }
+#bar button.fitpage { font-size: 15px; }
+#bar button.fitpage.on { background: #dde8f7; color: #0b4fa8; }
 #bar button.cm { font-size: 13px; white-space: nowrap; }
 #bar button.cm.on { background: #dde8f7; color: #0b4fa8; }
 .cm-head { color: #666; font-size: 12px; }

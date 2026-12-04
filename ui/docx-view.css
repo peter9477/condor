@@ -25,6 +25,7 @@ padding: 2px 4px; opacity: .85; }
 #bar .pg { color: #555; padding: 0 6px; min-width: 44px; text-align: center; }
 #bar button { border: 0; background: none; height: 22px; border-radius: 4px; cursor: pointer; color: #333; font: inherit; font-size: 13px; white-space: nowrap; }
 #bar button:hover { background: #e6e6e6; }
+#bar button.fitpage { font-size: 15px; }
 #bar button.on { background: #dde8f7; color: #0b4fa8; }
 /* Comments: marked text, the list (right) and the pop-up. */
 .cm-hl { background: rgba(255, 214, 64, .38); border-radius: 2px; }

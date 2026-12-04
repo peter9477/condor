@@ -17,7 +17,10 @@ const ACTUAL = 96 / 72; // CSS px per PDF point at 100%
 const zoomKey = "condor:pdfzoom:" + location.pathname + location.search;
 let zoom = 1;           // the reader's zoom, relative to fitting the width (at most 100%)
 try { zoom = +sessionStorage.getItem(zoomKey) || 1; } catch (e) {}
+let fitPage = false;    // the whole page in view instead (a setting kept for every document)
+try { fitPage = localStorage.getItem("condor-fit-page") === "1"; } catch (e) {}
 let scale = 1;          // CSS px per point, now
+let widthFit = 1;       // the scale that fits the width
 let pdf = null;
 const pages = [];       // {n, w, h (points), div, canvas, text, links, drawn (scale), task}
 
@@ -51,7 +54,9 @@ function room() {
 function layout() {
   const widest = Math.max(...pages.map((p) => p.w));
   const fit = Math.min(ACTUAL, Math.max(80, room()) / widest);
-  const next = fit * zoom;
+  const tallest = Math.max(...pages.map((p) => p.h));
+  const next = fitPage ? Math.min(fit, Math.max(80, innerHeight - 2 * GAP) / tallest) : fit * zoom;
+  widthFit = fit;
   const anchor = place();
   scale = next;
   for (const p of pages) {
@@ -60,6 +65,7 @@ function layout() {
     p.div.style.setProperty("--scale-factor", scale);
   }
   zoomLabel.textContent = Math.round(scale / ACTUAL * 100) + "%";
+  pageBtn.classList.toggle("on", fitPage);
   if (anchor) goTo(anchor.i, anchor.f * pages[anchor.i].h);
   redraw();
 }
@@ -519,9 +525,13 @@ const button = (text, title, f) => {
 const pageLabel = document.createElement("span");
 pageLabel.className = "pg";
 bar.append(pageLabel);
-button("−", "Zoom out (Ctrl+-)", () => setZoom(zoom / 1.2));
+button("−", "Zoom out (Ctrl+-)", () => setZoom(current() / 1.2));
 const zoomLabel = button("", "Fit the width (Ctrl+0)", () => setZoom(1));
-button("+", "Zoom in (Ctrl+=)", () => setZoom(zoom * 1.2));
+button("+", "Zoom in (Ctrl+=)", () => setZoom(current() * 1.2));
+const pageBtn = button("\u25AF", "Fit the whole page", () => setZoom(zoom, !fitPage));
+pageBtn.className = "fitpage";
+// The zoom now, relative to fitting the width (fit page sets its own).
+const current = () => scale / widthFit;
 function fbtnSearch() {
   const b = document.createElement("button");
   b.textContent = "\u2315";
@@ -530,21 +540,22 @@ function fbtnSearch() {
   b.onclick = openFind;
   return b;
 }
-function setZoom(z) {
+function setZoom(z, page = false) {
+  fitPage = page;
   zoom = Math.max(0.2, Math.min(8, z));
   if (Math.abs(zoom - 1) < 0.02) zoom = 1;
-  try { sessionStorage.setItem(zoomKey, String(zoom)); } catch (e) {}
+  try { sessionStorage.setItem(zoomKey, String(zoom)); localStorage.setItem("condor-fit-page", fitPage ? "1" : "0"); } catch (e) {}
   layout();
 }
 addEventListener("wheel", (e) => {
   if (!e.ctrlKey) return;
   e.preventDefault();
-  setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+  setZoom(current() * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
 }, {passive: false});
 addEventListener("keydown", (e) => {
   if (!e.ctrlKey || e.altKey || e.metaKey) return;
-  if (e.key === "=" || e.key === "+") setZoom(zoom * 1.2);
-  else if (e.key === "-") setZoom(zoom / 1.2);
+  if (e.key === "=" || e.key === "+") setZoom(current() * 1.2);
+  else if (e.key === "-") setZoom(current() / 1.2);
   else if (e.key === "0") setZoom(1);
   else return;
   e.preventDefault();

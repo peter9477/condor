@@ -517,23 +517,88 @@ async function render(out) {
 window.__condorBusy = true;
 (async () => {
   const out = document.getElementById("doc");
+  // Zoom: fitting the width (at most 100%) times the reader's zoom, or the whole page in view
+  // ("fit page", a setting kept for every document). − / + in the bar, Ctrl+wheel, Ctrl+= / Ctrl+-,
+  // Ctrl+0 (or a click on the percentage) to fit the width again.
+  const zoomKey = "condor:docxzoom:" + location.pathname;
+  let zoom = 1, fitPage = false, scale = 0, natW = 0, natH = 0, widthFit = 1, label = null, pageBtn = null;
+  try { zoom = +sessionStorage.getItem(zoomKey) || 1; } catch (e) {}
+  try { fitPage = localStorage.getItem("condor-fit-page") === "1"; } catch (e) {}
   const fit = () => {
     const w = out.querySelector(".docx-wrapper");
-    const page = w && w.querySelector("section.docx");
-    if (!page) return;
-    w.style.zoom = "";
-    const need = page.offsetWidth + 32;
+    const pages = w ? [...w.querySelectorAll("section.docx")] : [];
+    if (!pages.length) return;
+    if (!natW) {
+      w.style.zoom = "";
+      natW = Math.max(...pages.map((p) => p.offsetWidth)) + 32;
+      natH = Math.max(...pages.map((p) => p.offsetHeight)) + 32;
+    }
+    // Keep the place: the page at the top of the window, and how far into it.
+    let at = 0, f = 0;
+    if (scale) {
+      pages.forEach((p, i) => { if (p.getBoundingClientRect().top <= 1) at = i; });
+      const r = pages[at].getBoundingClientRect();
+      f = r.height ? Math.max(0, -r.top) / r.height : 0;
+    }
     const toc = document.getElementById("toc");
     const cm = document.getElementById("cmts");
     const room = document.documentElement.clientWidth - (toc && !toc.hidden ? toc.offsetWidth : 0) - (cm && !cm.hidden ? cm.offsetWidth : 0);
-    w.style.zoom = String(Math.min(1, room / need));
+    widthFit = Math.min(1, room / natW);
+    const next = fitPage ? Math.min(widthFit, innerHeight / natH) : widthFit * zoom;
+    const had = scale;
+    scale = next;
+    w.style.zoom = String(scale);
+    if (had) {
+      const r = pages[at].getBoundingClientRect();
+      scrollBy({top: r.top + f * r.height - (f ? 0 : 8 * scale), behavior: "instant"});
+    }
+    if (label) label.textContent = Math.round(scale * 100) + "%";
+    if (pageBtn) pageBtn.classList.toggle("on", fitPage);
   };
+  const setZoom = (z, page = false) => {
+    fitPage = page;
+    zoom = Math.max(0.2, Math.min(8, z));
+    if (Math.abs(zoom - 1) < 0.02) zoom = 1;
+    try { sessionStorage.setItem(zoomKey, String(zoom)); localStorage.setItem("condor-fit-page", fitPage ? "1" : "0"); } catch (e) {}
+    fit();
+  };
+  const current = () => (scale && widthFit ? scale / widthFit : zoom); // the zoom now, relative to the width
+  const zoomControls = () => {
+    const b = document.getElementById("bar");
+    if (!b) return;
+    const mk = (text, title, f) => {
+      const x = document.createElement("button");
+      x.textContent = text;
+      x.title = title;
+      x.onclick = f;
+      return x;
+    };
+    label = mk("", "Fit the width (Ctrl+0)", () => setZoom(1));
+    pageBtn = mk("\u25AF", "Fit the whole page", () => setZoom(zoom, !fitPage));
+    pageBtn.className = "fitpage";
+    b.querySelector(".pg").after(mk("\u2212", "Zoom out (Ctrl+-)", () => setZoom(current() / 1.2)), label,
+      mk("+", "Zoom in (Ctrl+=)", () => setZoom(current() * 1.2)), pageBtn);
+  };
+  addEventListener("wheel", (e) => {
+    if (!e.ctrlKey || !scale) return;
+    e.preventDefault();
+    setZoom(current() * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+  }, {passive: false});
+  addEventListener("keydown", (e) => {
+    if (!e.ctrlKey || e.altKey || e.metaKey || !scale) return;
+    if (e.key === "=" || e.key === "+") setZoom(current() * 1.2);
+    else if (e.key === "-") setZoom(current() / 1.2);
+    else if (e.key === "0") setZoom(1);
+    else return;
+    e.preventDefault();
+  }, true);
   try {
     // Condor serves the finished pages when it has them cached; otherwise render them, then
     // hand them to Condor to cache (images inline, so the copy stands alone).
     if (!window.DOCX_CACHED) await render(out);
     contents(out);
     bar(out, [...out.querySelectorAll("section.docx")]);
+    zoomControls();
     fit();
     addEventListener("resize", fit);
     window.__condorBusy = false;

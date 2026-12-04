@@ -17,7 +17,7 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
   so they keep their place like any other document: pages drawn as they come into view,
   selectable text, working links, the document's bookmarks as a contents menu (☰), a page
   counter, search (⌕ or Ctrl+F: every match highlighted; Enter / Shift+Enter or F3 step
-  through them, Esc closes), and zoom (− / +, Ctrl+wheel, Ctrl+= / Ctrl+-, Ctrl+0 to fit the width). **Edge**
+  through them, Esc closes), and zoom (− / +, Ctrl+wheel, Ctrl+= / Ctrl+-, Ctrl+0 or a click on the percentage to fit the width; ▯ fits the whole page, a setting kept for every document). **Edge**
   (top right) opens the file in Edge's own viewer instead (Back returns).
   Comments people added (sticky notes, highlights, underlines, strike-outs, text boxes) show
   their text, author and date when you hover over them; 🗨 *N* in the bar lists them all by
@@ -35,7 +35,7 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
 - Office documents (.docx/.doc, .xlsx/.xls, .vsdx/.vsd, .pptx, ...) can be shown three ways:
   Condor's built-in view (Word .docx files: rendered as pages, quickly, with the bundled
   [docx-preview](https://github.com/VolodymyrBaydalka/docxjs), with page numbers in headers and
-  footers, a page counter, and comments: the text they cover is highlighted, hovering shows them
+  footers, a page counter, zoom as in the PDF view (− / +, Ctrl+wheel, ▯ for the whole page), and comments: the text they cover is highlighted, hovering shows them
   with any replies, and 🗨 *N* lists them all by page); the Windows preview handler
   their application installs (what Explorer's preview pane uses); or converted to PDF by
   LibreOffice (cached, keeping comments, which the PDF view lists) and shown in the PDF view.
