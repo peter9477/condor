@@ -93,6 +93,39 @@ function pageFields(xml) {
   });
 }
 
+// A paragraph deleted with tracked changes (its mark deleted, and nothing left that isn't) is
+// left by docx-preview as an empty line, or an empty numbered heading. Drop it, as Word does
+// when it hides the markup; its comment marks go to the start of the next paragraph.
+function deletedParagraphs(xml) {
+  let pending = "";
+  return xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (p) => {
+    if (p.includes("<w:txbxContent")) return p;
+    const ppr = /<w:pPr>[\s\S]*?<\/w:pPr>/.exec(p);
+    const gone = ppr && /<w:rPr>[\s\S]*?<w:del\b/.test(ppr[0]) &&
+      !/<w:(t|drawing|pict|object|tab|br)\b/.test(p.slice(ppr.index + ppr[0].length).replace(/<w:del\b(?:[^>]*[^\/>])?>[\s\S]*?<\/w:del>/g, ""));
+    if (gone) {
+      pending += (p.match(/<w:commentRange(?:Start|End)\b[^>]*\/>|<w:commentReference\b[^>]*\/>/g) || [])
+        .map((m) => m.startsWith("<w:commentReference") ? "<w:r>" + m + "</w:r>" : m).join("");
+      return "";
+    }
+    if (!pending) return p;
+    const at = ppr ? ppr.index + ppr[0].length : p.indexOf(">") + 1;
+    const out = p.slice(0, at) + pending + p.slice(at);
+    pending = "";
+    return out;
+  });
+}
+
+// Tracked deletions aren't shown, and docx-preview drops everything in them, including the
+// marks where a comment starts or ends and its reference. Keep those marks, just after the deletion.
+function commentsOutOfDeletions(xml) {
+  xml = deletedParagraphs(xml);
+  return xml.replace(/<w:del\b(?:[^>]*[^\/>])?>([\s\S]*?)<\/w:del>/g, (whole, inner) => {
+    const marks = inner.match(/<w:commentRange(?:Start|End)\b[^>]*\/>|<w:commentReference\b[^>]*\/>/g);
+    return marks ? whole + marks.map((m) => m.startsWith("<w:commentReference") ? "<w:r>" + m + "</w:r>" : m).join("") : whole;
+  });
+}
+
 // Comments: docx-preview (renderComments) puts each one's author, date and text in a pop-over
 // after its reference mark, and HTML comments where its range starts and ends. Before paginating
 // (and caching), keep the comments' data in a hidden #cm-data, mark the text each covers
@@ -101,15 +134,21 @@ function gatherComments(root) {
   const data = document.createElement("div");
   data.id = "cm-data";
   data.hidden = true;
-  const refs = [], wraps = [], open = new Set();
+  // A comment whose end mark is missing covers only the paragraph (or cell) it starts in.
+  const ends = new Set();
+  const pre = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
+  for (let n, m; (n = pre.nextNode());) if ((m = /^end of comment #(\S+)$/.exec(n.data))) ends.add(m[1]);
+  const refs = [], wraps = [], open = new Map();
   const w = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) {
     if (n.nodeType === Node.TEXT_NODE) {
-      if (open.size && n.data.trim() && !n.parentElement.closest(".docx-comment-popover")) wraps.push([n, [...open].join(" ")]);
+      if (!open.size || !n.data.trim() || n.parentElement.closest(".docx-comment-popover")) continue;
+      for (const [id, blk] of open) if (blk !== undefined && !(blk && blk.contains(n))) open.delete(id);
+      if (open.size) wraps.push([n, [...open.keys()].join(" ")]);
       continue;
     }
     let m;
-    if ((m = /^start of comment #(\S+)$/.exec(n.data))) open.add(m[1]);
+    if ((m = /^start of comment #(\S+)$/.exec(n.data))) open.set(m[1], ends.has(m[1]) ? undefined : n.parentElement && n.parentElement.closest("p, td"));
     else if ((m = /^end of comment #(\S+)$/.exec(n.data))) open.delete(m[1]);
     else if ((m = /^comment #(\S+) by ([\s\S]*) on (\S*)$/.exec(n.data))) refs.push({n, id: m[1], author: m[2], date: m[3]});
   }
@@ -431,8 +470,8 @@ async function render(out) {
   let changed = false;
   for (const name of Object.keys(zip.files).filter((n) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n))) {
     const xml = await zip.file(name).async("string");
-    if (!/<w:(object|pict|fldSimple|instrText)\b/.test(xml)) continue;
-    const fixed = pageFields(vmlToPictures(xml));
+    if (!/<w:(object|pict|fldSimple|instrText|del)\b/.test(xml)) continue;
+    const fixed = commentsOutOfDeletions(pageFields(vmlToPictures(xml)));
     if (fixed !== xml) { zip.file(name, fixed); changed = true; }
   }
   const metas = Object.keys(zip.files).filter((n) => /\.(emf|wmf)$/i.test(n));
