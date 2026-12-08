@@ -189,6 +189,8 @@ enum Cmd {
     EnvNew,
     /// Drop an environment from the recent list.
     EnvForget { state: String },
+    /// Name this environment ("" goes back to the first root folder's name).
+    EnvName { name: String },
     /// Stop LibreOffice converting the pane's file (the "Converting..." banner's Stop).
     ConvertStop { pane: Option<PaneId> },
 }
@@ -745,15 +747,34 @@ impl App {
     fn after_focus_change(&mut self, wid: WindowId) {
         let Some(sh) = self.shells.get(&wid) else { return };
         let file = self.panes.get(&sh.focused).and_then(|p| p.current.clone());
-        let env = if self.env.label.is_empty() { String::new() } else { format!(" ({})", self.env.label) };
-        let title = match &file {
-            Some(p) => format!("{} - Condor {VERSION}{env}", platform::file_name(p)),
-            None => format!("Condor {VERSION}{env}"),
-        };
-        sh.window.set_title(&title);
+        self.retitle(wid);
         if sh.kind == Kind::Main {
             self.send_main(&json!({"ev": "selected", "path": file}));
         }
+    }
+
+    /// "name - file - Condor 0.7.0": the environment's name, then the focused pane's file.
+    fn retitle(&self, wid: WindowId) {
+        let Some(sh) = self.shells.get(&wid) else { return };
+        let mut parts = vec![envs::title_name(&self.env, &self.st)];
+        if let Some(p) = self.panes.get(&sh.focused).and_then(|p| p.current.as_deref()) {
+            parts.push(platform::file_name(p).to_string());
+        }
+        parts.push(format!("Condor {VERSION}"));
+        parts.retain(|p| !p.is_empty());
+        sh.window.set_title(&parts.join(" - "));
+    }
+
+    /// The name or the first root changed: every window's title, and the main UI's note of it.
+    fn name_changed(&self) {
+        for wid in self.shells.keys() {
+            self.retitle(*wid);
+        }
+        self.send_main(&self.env_name_msg());
+    }
+
+    fn env_name_msg(&self) -> serde_json::Value {
+        json!({"ev": "envName", "name": self.st.name, "default": envs::default_title_name(&self.env, &self.st)})
     }
 
     /// Position the UI and the panes of a window, and tell its UI where things are.
@@ -886,6 +907,7 @@ impl App {
             "ev": "init",
             "mode": if kind == Kind::Main { "main" } else { "popout" },
             "env": self.env.label,
+            "envName": self.env_name_msg(),
             "update": self.update_ready,
             "roots": self.st.roots,
             "openWith": platform::CAN_OPEN_WITH,
@@ -905,7 +927,7 @@ impl App {
                 "build": env!("CONDOR_BUILD"),
                 "commit": env!("CONDOR_COMMIT"),
                 "built": env!("CONDOR_BUILT"),
-                "env": envs::display_name(&self.env),
+                "env": envs::title_name(&self.env, &self.st),
                 "state": self.env.state_file.to_string_lossy(),
                 "exe": self.exe.as_ref().map(|e| e.to_string_lossy().into_owned()),
             },
@@ -1054,6 +1076,7 @@ impl App {
                 self.st.expanded.retain(|e| !platform::is_under(e, &path));
                 self.send_main(&json!({"ev": "roots", "roots": self.st.roots}));
                 self.mark_dirty();
+                self.name_changed();
             }
             Cmd::MoveRoot { path, to } => {
                 if let Some(i) = self.st.roots.iter().position(|r| r == &path) {
@@ -1062,6 +1085,7 @@ impl App {
                     self.st.roots.insert(to, r);
                     self.send_main(&json!({"ev": "roots", "roots": self.st.roots}));
                     self.mark_dirty();
+                    self.name_changed();
                 }
             }
             Cmd::EnvList => {
@@ -1088,6 +1112,12 @@ impl App {
                 }
             }
             Cmd::EnvForget { state } => envs::forget(&state),
+            Cmd::EnvName { name } => {
+                self.st.name = name.trim().to_string();
+                self.mark_dirty();
+                self.name_changed();
+                envs::touch_recent(&self.env, &envs::title_name(&self.env, &self.st));
+            }
             Cmd::ConvertStop { pane } => {
                 if let Some(path) = self.pane_of(wid, pane).and_then(|id| self.panes[&id].banner.as_ref()).and_then(|b| b["path"].as_str()) {
                     convert::cancel(path);
@@ -1403,6 +1433,7 @@ impl App {
             self.rebuild_filters();
             self.send_main(&json!({"ev": "roots", "roots": self.st.roots, "expanded": self.st.expanded}));
             self.mark_dirty();
+            self.name_changed();
         }
     }
 
@@ -2213,7 +2244,7 @@ impl App {
     fn finish(&mut self) {
         self.save_now();
         self.saver.flush(Duration::from_secs(5));
-        envs::touch_recent(&self.env);
+        envs::touch_recent(&self.env, &envs::title_name(&self.env, &self.st));
         envs::unregister(&self.env);
     }
 }

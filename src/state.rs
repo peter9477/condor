@@ -73,6 +73,8 @@ pub fn file_hash(path: &str) -> Option<String> {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct EnvState {
+    /// The name the user gave this environment ("" for the default: the first root's name).
+    pub name: String,
     /// Root folders, in display order.
     pub roots: Vec<String>,
     /// Every folder the user has expanded, independent of whether its ancestors are
@@ -145,6 +147,7 @@ pub struct Popout {
 impl Default for EnvState {
     fn default() -> Self {
         EnvState {
+            name: String::new(),
             roots: Vec::new(),
             expanded: BTreeSet::new(),
             open_file: None,

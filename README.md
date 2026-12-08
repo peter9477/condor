@@ -100,6 +100,8 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
   tree offers "Open in other pane" and "Open in new window". Splits and windows come back
   on restart.
 - Remembers its state per environment: roots, expanded folders, open file, scroll position, window placement.
+- Window titles start with the environment's name ("ttc - notes.md - Condor 0.7.0"): the
+  first root folder's name, or one you give it with ☰ → *Name this environment…*.
 
 Built in Rust on [wry](https://github.com/tauri-apps/wry) and [tao](https://github.com/tauri-apps/tao)
 (the window and webview crates underneath Tauri), using the WebView2 runtime that ships with Windows.

@@ -193,6 +193,11 @@ body:not(.show-hid) .node.hid { display: none; }
 #about .ab-tag { grid-column: 1 / span 2; color: var(--muted); margin-bottom: 10px; }
 #about .k { color: var(--muted); }
 #about .v { user-select: text; word-break: break-all; }
+#envname .en-body { padding: 14px 14px 4px; }
+#en-name { width: 100%; box-sizing: border-box; font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--fg); outline: none; }
+#en-name:focus { border-color: var(--cursor); }
+#envname .en-note { color: var(--muted, #777); font-size: 12px; margin-top: 6px; }
+.ab-btns button.primary { background: var(--cursor); border-color: var(--cursor); color: #fff; }
 .ab-btns { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px 14px; }
 /* Bookmarks: the viewer (Ctrl+K) and the editor (Ctrl+D) cover the window, and Condor hides
    the documents under them (they're separate views on top of this page). */
@@ -318,6 +323,7 @@ mark.fz { background: none; color: var(--cursor); font-weight: 700; }
 <div id="amenu" class="hidden">
   <button id="a-envs">Open environment&#x2026; <span class="kbd">Ctrl+O</span></button>
   <button id="a-bm">Bookmarks&#x2026; <span class="kbd">Ctrl+K</span></button>
+  <button id="a-name" title="The name at the start of the window title">Name this environment&#x2026;</button>
   <hr>
   <button id="a-add">Add a folder&#x2026;</button>
   <button id="a-filter">Filters&#x2026;</button>
@@ -340,6 +346,16 @@ mark.fz { background: none; color: var(--cursor); font-weight: 700; }
       <span class="spacer"></span>
       <span class="bm-foot" style="border:0;padding:0">Enter open &#xb7; Del remove from list &#xb7; Esc close</span>
     </div>
+  </div>
+</div>
+<div id="envname" class="bm-overlay hidden">
+  <div class="bm-box small" style="width: min(460px, 94vw)">
+    <div class="bm-head"><span class="ttl">Name this environment</span><span class="spacer"></span><button class="bm-x" title="Cancel (Esc)">&#x00d7;</button></div>
+    <div class="en-body">
+      <input id="en-name" type="text" spellcheck="false">
+      <div class="en-note">Shown at the start of the window title. Leave it empty for the first folder&#x2019;s name.</div>
+    </div>
+    <div class="ab-btns"><button class="en-cancel">Cancel</button><button class="en-ok primary">OK</button></div>
   </div>
 </div>
 <div id="about" class="bm-overlay hidden">
@@ -1497,7 +1513,7 @@ let bmFromKey = false;       // opened by Ctrl+K / Ctrl+D (from a document): Esc
 let bmReturn = null;         // the element to give the keyboard back to otherwise
 
 function bmModal() {
-  const on = [bmv, bme, envv, aboutEl].some((el) => !el.classList.contains("hidden"));
+  const on = [bmv, bme, envv, aboutEl, nameEl].some((el) => !el.classList.contains("hidden"));
   post({cmd: "modal", on});
 }
 function baseName(p) { return p.split(/[\\/]/).pop(); }
@@ -1830,6 +1846,7 @@ amenuDo("a-filter", () => document.getElementById("filter").click());
 amenuDo("a-gear", () => document.getElementById("gear").click());
 amenuDo("a-restart", () => post({cmd: "restart"}));
 amenuDo("a-about", () => openAbout());
+amenuDo("a-name", () => openName());
 
 // The environment chooser (Ctrl+O): each opens in its own window (or comes to the front).
 const envv = document.getElementById("envv"), evQ = document.getElementById("ev-q"), evList = document.getElementById("ev-list");
@@ -1936,6 +1953,30 @@ envv.querySelector(".ev-open").onclick = () => openEnv(envShown[envCur] && envSh
 envv.querySelector(".ev-new").onclick = () => { closeEnvs(false); post({cmd: "envNew"}); };
 envv.addEventListener("mousedown", (e) => { if (e.target === envv) closeEnvs(true); });
 
+// The environment's name (start of the window title).
+const nameEl = document.getElementById("envname"), nameIn = document.getElementById("en-name");
+let envName = {name: "", default: ""};
+function openName() {
+  closeBm(false); closeEnvs(false); closeAbout();
+  nameIn.value = envName.name || "";
+  nameIn.placeholder = envName.default || "";
+  nameEl.classList.remove("hidden");
+  bmModal();
+  nameIn.focus(); nameIn.select();
+}
+function closeName(save) {
+  if (nameEl.classList.contains("hidden")) return;
+  if (save) post({cmd: "envName", name: nameIn.value.trim()});
+  nameEl.classList.add("hidden"); bmModal();
+}
+nameEl.querySelector(".en-ok").onclick = () => closeName(true);
+nameEl.querySelector(".en-cancel").onclick = () => closeName(false);
+nameEl.querySelector(".bm-x").onclick = () => closeName(false);
+nameEl.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); closeName(e.key === "Enter"); }
+});
+nameEl.addEventListener("mousedown", (e) => { if (e.target === nameEl) closeName(false); });
+
 // About.
 const aboutEl = document.getElementById("about");
 let aboutInfo = {};
@@ -1976,12 +2017,14 @@ window.condor = {
       case "layout": onLayout(msg); break;
       case "pane": onPane(msg); break;
       case "history": onHistory(msg); break;
+      case "envName": envName = msg; if (aboutInfo) aboutInfo.env = msg.name || msg.default; break;
       case "init":
         document.getElementById("update").classList.toggle("hidden", !msg.update);
         expanded = new Set(msg.expanded);
         selected = msg.selected;
         reveal = !!selected;
         roots = msg.roots;
+        if (msg.envName) envName = msg.envName;
         setWidth(msg.sidebar);
         filters = msg.filters; showFilter();
         canOpenWith = !!msg.openWith;

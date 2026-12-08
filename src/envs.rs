@@ -107,6 +107,21 @@ pub fn display_name(env: &Env) -> String {
     if env.label.is_empty() { "default".into() } else { env.label.clone() }
 }
 
+/// The name at the start of the window title: the one the user gave, else the first
+/// root folder's name, else the environment's label.
+pub fn title_name(env: &Env, st: &EnvState) -> String {
+    let n = st.name.trim();
+    if !n.is_empty() {
+        return n.to_string();
+    }
+    default_title_name(env, st)
+}
+
+/// What the name is when the user hasn't given one.
+pub fn default_title_name(env: &Env, st: &EnvState) -> String {
+    st.roots.first().map(|r| platform::file_name(r).to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| env.label.clone())
+}
+
 fn has_env(dir: &Path) -> bool {
     dir.join(".condor").join("state.json").is_file()
 }
@@ -167,18 +182,18 @@ pub struct Known {
 pub fn known() -> Vec<Known> {
     let mut out: Vec<Known> = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    let mut add = |e: Env, out: &mut Vec<Known>| {
+    let mut add = |e: Env, label: &str, out: &mut Vec<Known>| {
         if seen.insert(platform::path_key(&e.state_file.to_string_lossy())) {
             out.push(Known {
                 state: e.state_file.to_string_lossy().into_owned(),
-                name: display_name(&e),
+                name: if label.is_empty() { display_name(&e) } else { label.to_string() },
                 place: e.folder.clone().unwrap_or_else(|| e.state_file.to_string_lossy().into_owned()),
                 folder: e.folder.clone(),
             });
         }
     };
     for r in load_recent().envs {
-        add(file_env(&r.state), &mut out);
+        add(file_env(&r.state), &r.label, &mut out);
     }
     let mut named: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(state::config_dir().join("environments"))
         .into_iter()
@@ -190,7 +205,7 @@ pub fn known() -> Vec<Known> {
         .collect();
     named.sort_by(|a, b| b.0.cmp(&a.0));
     for (_, p) in named {
-        add(file_env(&p.to_string_lossy()), &mut out);
+        add(file_env(&p.to_string_lossy()), "", &mut out);
     }
     out
 }
@@ -246,7 +261,7 @@ pub fn open(mut env: Env) -> Opened {
     if let Some(f) = &env.open_file {
         st.open_file = Some(f.clone());
     }
-    touch_recent(&env);
+    touch_recent(&env, &title_name(&env, &st));
     Opened::Ready(env, st)
 }
 
@@ -348,14 +363,14 @@ pub fn is_test_instance() -> bool {
 }
 
 /// Put `env` first in the recent list (when it opens and when it closes).
-pub fn touch_recent(env: &Env) {
+pub fn touch_recent(env: &Env, name: &str) {
     if is_test_instance() {
         return;
     }
     let mut r = load_recent();
     let key = env.state_file.to_string_lossy().into_owned();
     r.envs.retain(|e| platform::path_key(&e.state) != platform::path_key(&key));
-    r.envs.insert(0, RecentEnv { state: key, label: env.label.clone() });
+    r.envs.insert(0, RecentEnv { state: key, label: name.to_string() });
     r.envs.truncate(RECENT_MAX);
     let _ = write_atomic(&recent_file(), &serde_json::to_vec_pretty(&r).unwrap_or_default());
 }
