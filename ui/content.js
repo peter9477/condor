@@ -256,7 +256,7 @@
       hs.forEach(function (h, j) { if (h.getBoundingClientRect().top < 12) i = j; });
       while (i >= 0 && !shown(i)) i = parent[i];
       if (i < 0 || i === current) return;
-      if (current >= 0) items[current].classList.remove("cur");
+      items.forEach(function (a) { a.classList.remove("cur"); });
       items[i].classList.add("cur");
       current = i;
       items[i].scrollIntoView({ block: "nearest" });
