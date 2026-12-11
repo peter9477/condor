@@ -66,3 +66,27 @@ ul.listing li.dir a { font-weight: 600; }
 body.message { display: flex; align-items: center; justify-content: center; min-height: 80vh; }
 .msg { text-align: center; color: var(--muted); }
 .msg h2 { color: var(--fg); border: 0; }
+
+/* Contents menu for rendered Markdown (ui/content.js), beside the page. */
+html.has-toc body.markdown-body { padding-left: 52px; }
+html.toc-open body.markdown-body { margin-left: 264px; padding-left: 32px; }
+#cdr-toc-btn { position: fixed; top: 8px; left: 8px; z-index: 3; width: 30px; height: 28px; border: 1px solid var(--border);
+  border-radius: 5px; background: var(--code-bg); color: var(--fg); font-size: 15px; cursor: pointer; opacity: .85; }
+#cdr-toc-btn:hover { opacity: 1; }
+html.toc-open #cdr-toc-btn { display: none; }
+#cdr-toc { position: fixed; top: 0; left: 0; bottom: 0; width: 263px; z-index: 2; overflow-y: auto; background: var(--code-bg);
+  border-right: 1px solid var(--border); font: 13px/1.35 -apple-system, "Segoe UI", sans-serif; color: var(--fg); padding-bottom: 12px; }
+#cdr-toc[hidden] { display: none; }
+#cdr-toc .toc-head { position: sticky; top: 0; z-index: 1; background: var(--code-bg); font-weight: 600; padding: 9px 8px 7px 10px;
+  border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 2px; }
+#cdr-toc .toc-head .sp { flex: 1; }
+#cdr-toc .toc-head button { border: 0; background: none; font-size: 16px; color: var(--muted); cursor: pointer; padding: 0 4px; border-radius: 4px; }
+#cdr-toc .toc-head button:hover { background: var(--border); color: var(--fg); }
+#cdr-toc a { display: flex; padding: 3px 8px 3px 6px; color: inherit; text-decoration: none; cursor: pointer; }
+#cdr-toc a[hidden] { display: none; }
+#cdr-toc a > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cdr-toc a.l0 { font-weight: 600; margin-top: 4px; }
+#cdr-toc a:hover { background: var(--border); }
+#cdr-toc a.cur { background: rgba(9, 105, 218, .15); color: var(--link); }
+#cdr-toc .tw { flex: none; width: 14px; color: var(--muted); font-size: 11px; line-height: 17px; }
+#cdr-toc .tw:not(:empty):hover { color: var(--fg); }

@@ -22,6 +22,10 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
   Comments people added (sticky notes, highlights, underlines, strike-outs, text boxes) show
   their text, author and date when you hover over them; 🗨 *N* in the bar lists them all by
   page, with the passage each highlight marks, and goes to one when clicked.
+- Rendered Markdown with three or more headings has a contents menu (☰, top left) built from
+  its headings (levels 1–3), which stays open beside the page and marks where you are. ▸ / ▾
+  open and close a section; long lists start folded to the main sections, and ⊞ / ⊟ open or
+  fold them all.
 - `</>` (or Ctrl+U) switches Markdown, HTML and SVG files between the rendered view and
   highlighted source; each file remembers which view you last used.
 - Files Condor can't show (spreadsheets, Word documents, other binaries) get **Open** and

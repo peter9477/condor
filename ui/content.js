@@ -178,8 +178,110 @@
     try { saved = JSON.parse(sessionStorage.getItem(key) || "null"); } catch (e) {}
     if (saved) { apply(saved); armed = true; }
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-  else start();
+  // Rendered Markdown: a contents menu (☰) built from the headings, open beside the page
+  // (stays open from one document to the next). Long lists start folded to two levels; ▸
+  // opens a section. Kept outside <body>, so copying the whole document leaves it out.
+  function contents() {
+    if (!document.body || !document.body.classList.contains("markdown-body")) return;
+    var hs = Array.prototype.filter.call(document.body.querySelectorAll("h1[id], h2[id], h3[id]"),
+      function (h) { return h.textContent.trim(); });
+    if (hs.length < 3) return;
+    var top = 9;
+    hs.forEach(function (h) { top = Math.min(top, +h.tagName[1]); });
+    var lv = hs.map(function (h) { return +h.tagName[1] - top; });
+    // The top level is a lone title: fold under the level below it instead.
+    var tops = lv.filter(function (l) { return l === 0; }).length;
+    var foldAt = (tops === 1 && hs.length > 1 ? 1 : 0);
+    var fold = hs.length > 30;
+    var btn = document.createElement("button");
+    btn.id = "cdr-toc-btn"; btn.title = "Contents"; btn.textContent = "\u2630";
+    var panel = document.createElement("nav");
+    panel.id = "cdr-toc"; panel.hidden = true;
+    var head = document.createElement("div");
+    head.className = "toc-head";
+    var ttl = document.createElement("span"); ttl.textContent = "Contents";
+    var all = document.createElement("button");
+    all.className = "toc-all";
+    var close = document.createElement("button");
+    close.textContent = "\u00d7"; close.title = "Close";
+    var sp = document.createElement("span"); sp.className = "sp";
+    head.append(ttl, sp, all, close);
+    panel.append(head);
+    // Each entry's parent (the nearest entry above it at a shallower level).
+    var parent = [], stack = [];
+    lv.forEach(function (l, i) {
+      while (stack.length && lv[stack[stack.length - 1]] >= l) stack.pop();
+      parent[i] = stack.length ? stack[stack.length - 1] : -1;
+      stack.push(i);
+    });
+    var kids = hs.map(function () { return false; });
+    parent.forEach(function (p) { if (p >= 0) kids[p] = true; });
+    var open = hs.map(function (h, i) { return !fold || lv[i] < foldAt; });
+    var items = hs.map(function (h, i) {
+      var a = document.createElement("a");
+      a.className = "l" + Math.min(lv[i], 2);
+      a.style.paddingLeft = 6 + 14 * lv[i] + "px";
+      var tw = document.createElement("span");
+      tw.className = "tw";
+      if (kids[i]) tw.onclick = function (e) { e.preventDefault(); e.stopPropagation(); open[i] = !open[i]; layout(); };
+      var t = document.createElement("span");
+      t.textContent = h.textContent.trim();
+      a.append(tw, t);
+      a.title = t.textContent;
+      a.href = "#" + h.id;
+      a.onclick = function (e) { e.preventDefault(); armed = true; h.scrollIntoView({ block: "start" }); };
+      panel.append(a);
+      return a;
+    });
+    function shown(i) { for (var p = parent[i]; p >= 0; p = parent[p]) if (!open[p]) return false; return true; }
+    function layout() {
+      items.forEach(function (a, i) {
+        a.hidden = !shown(i);
+        a.firstChild.textContent = kids[i] ? (open[i] ? "\u25be" : "\u25b8") : "";
+      });
+      var anyShut = open.some(function (o, i) { return kids[i] && !o; });
+      all.textContent = anyShut ? "\u229e" : "\u229f";
+      all.title = anyShut ? "Open every section" : "Fold to the main sections";
+      current = -1; mark();
+    }
+    all.onclick = function () {
+      var anyShut = open.some(function (o, i) { return kids[i] && !o; });
+      open = open.map(function (o, i) { return anyShut || lv[i] < foldAt; });
+      layout();
+    };
+    var current = -1;
+    function mark() {
+      if (panel.hidden) return;
+      var i = 0;
+      hs.forEach(function (h, j) { if (h.getBoundingClientRect().top < 12) i = j; });
+      while (i >= 0 && !shown(i)) i = parent[i];
+      if (i < 0 || i === current) return;
+      if (current >= 0) items[current].classList.remove("cur");
+      items[i].classList.add("cur");
+      current = i;
+      items[i].scrollIntoView({ block: "nearest" });
+    }
+    function show(on) {
+      panel.hidden = !on;
+      document.documentElement.classList.toggle("toc-open", on);
+      btn.classList.toggle("on", on);
+      try { localStorage.setItem("condor-md-toc", on ? "1" : "0"); } catch (e) {}
+      if (on) { current = -1; mark(); }
+    }
+    btn.onclick = function () { show(panel.hidden); };
+    close.onclick = function () { show(false); };
+    window.addEventListener("scroll", mark, { passive: true });
+    document.documentElement.classList.add("has-toc");
+    document.documentElement.append(panel, btn);
+    layout();
+    var saved = null;
+    try { saved = localStorage.getItem("condor-md-toc"); } catch (e) {}
+    if (saved === "1") show(true);
+  }
+
+  function begin() { try { contents(); } catch (e) {} start(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", begin);
+  else begin();
 
   // The reader taking over ends a restore in progress.
   ["wheel", "mousedown", "keydown", "touchstart"].forEach(function (t) {
