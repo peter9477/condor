@@ -69,12 +69,12 @@ body.message { display: flex; align-items: center; justify-content: center; min-
 
 /* Contents menu for rendered Markdown (ui/content.js), beside the page. */
 html.has-toc body.markdown-body { padding-left: 52px; }
-html.toc-open body.markdown-body { margin-left: 264px; padding-left: 32px; }
+html.toc-open body.markdown-body { margin-left: calc(var(--toc-w, 300px) + 1px); padding-left: 32px; }
 #cdr-toc-btn { position: fixed; top: 8px; left: 8px; z-index: 3; width: 30px; height: 28px; border: 1px solid var(--border);
   border-radius: 5px; background: var(--code-bg); color: var(--fg); font-size: 15px; cursor: pointer; opacity: .85; }
 #cdr-toc-btn:hover { opacity: 1; }
 html.toc-open #cdr-toc-btn { display: none; }
-#cdr-toc { position: fixed; top: 0; left: 0; bottom: 0; width: 263px; z-index: 2; overflow-y: auto; background: var(--code-bg);
+#cdr-toc { position: fixed; top: 0; left: 0; bottom: 0; width: var(--toc-w, 300px); box-sizing: border-box; z-index: 2; overflow-y: auto; background: var(--code-bg);
   border-right: 1px solid var(--border); font: 13px/1.35 -apple-system, "Segoe UI", sans-serif; color: var(--fg); padding-bottom: 12px; }
 #cdr-toc[hidden] { display: none; }
 #cdr-toc .toc-head { position: sticky; top: 0; z-index: 1; background: var(--code-bg); font-weight: 600; padding: 9px 8px 7px 10px;
@@ -82,9 +82,11 @@ html.toc-open #cdr-toc-btn { display: none; }
 #cdr-toc .toc-head .sp { flex: 1; }
 #cdr-toc .toc-head button { border: 0; background: none; font-size: 16px; color: var(--muted); cursor: pointer; padding: 0 4px; border-radius: 4px; }
 #cdr-toc .toc-head button:hover { background: var(--border); color: var(--fg); }
-#cdr-toc a { display: flex; padding: 3px 8px 3px 6px; color: inherit; text-decoration: none; cursor: pointer; }
+#cdr-toc a { display: flex; padding: 3px 10px 3px 6px; color: inherit; text-decoration: none; cursor: pointer; }
 #cdr-toc a[hidden] { display: none; }
-#cdr-toc a > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cdr-toc a > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+#cdr-toc .grip { position: fixed; top: 0; bottom: 0; left: calc(var(--toc-w, 300px) - 3px); width: 6px; cursor: col-resize; z-index: 3; }
+#cdr-toc .grip:hover { background: var(--border); }
 #cdr-toc a.l0 { font-weight: 600; margin-top: 4px; }
 #cdr-toc a:hover { background: var(--border); }
 #cdr-toc a.cur { background: rgba(9, 105, 218, .15); color: var(--link); }

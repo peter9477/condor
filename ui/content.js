@@ -227,7 +227,6 @@
       var t = document.createElement("span");
       t.textContent = h.textContent.trim();
       a.append(tw, t);
-      a.title = t.textContent;
       a.href = "#" + h.id;
       a.onclick = function (e) { e.preventDefault(); armed = true; h.scrollIntoView({ block: "start" }); };
       panel.append(a);
@@ -268,6 +267,26 @@
       try { localStorage.setItem("condor-md-toc", on ? "1" : "0"); } catch (e) {}
       if (on) { current = -1; mark(); }
     }
+    // Drag the panel's right edge to resize it (kept for every document).
+    var grip = document.createElement("div");
+    grip.className = "grip"; grip.title = "Drag to resize";
+    panel.append(grip);
+    function width(w) {
+      w = Math.max(160, Math.min(Math.round(w), Math.round(window.innerWidth * 0.7)));
+      document.documentElement.style.setProperty("--toc-w", w + "px");
+      return w;
+    }
+    try { var sw = +localStorage.getItem("condor-md-toc-w"); if (sw) width(sw); } catch (e) {}
+    grip.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      var mv = function (ev) { width(ev.clientX); };
+      var up = function (ev) {
+        grip.removeEventListener("pointermove", mv); grip.removeEventListener("pointerup", up);
+        try { localStorage.setItem("condor-md-toc-w", String(width(ev.clientX))); } catch (x) {}
+      };
+      grip.addEventListener("pointermove", mv); grip.addEventListener("pointerup", up);
+    });
     btn.onclick = function () { show(panel.hidden); };
     close.onclick = function () { show(false); };
     window.addEventListener("scroll", mark, { passive: true });
