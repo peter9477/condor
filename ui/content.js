@@ -253,13 +253,41 @@
     }
     findKids();
     var open = hs.map(function (h, i) { return !fold || lv[i] < foldAt; });
+    // Which sections are open and how far the list is scrolled, kept per document (the
+    // newest 100), so coming back to a document finds the panel as it was left.
+    var stateKey = "condor-md-toc-state:" + location.pathname, kept = null;
+    try { kept = JSON.parse(localStorage.getItem(stateKey) || "null"); } catch (e) {}
+    if (kept && kept.open) {
+      var ids = {};
+      kept.open.forEach(function (id) { ids[id] = true; });
+      open = hs.map(function (h) { return !!ids[h.id]; });
+    }
+    var keepTimer = null;
+    function keep() { if (!keepTimer) keepTimer = setTimeout(keepNow, 300); }
+    window.addEventListener("pagehide", function () { if (keepTimer) keepNow(); });
+    function keepNow() {
+        clearTimeout(keepTimer); keepTimer = null;
+        try {
+          var st = { open: hs.filter(function (h, i) { return open[i]; }).map(function (h) { return h.id; }),
+            top: panel.hidden ? (kept && kept.top) || 0 : Math.round(panel.scrollTop) };
+          localStorage.setItem(stateKey, JSON.stringify(st));
+          var docs = [];
+          try { docs = JSON.parse(localStorage.getItem("condor-md-toc-docs") || "[]"); } catch (e) {}
+          docs = docs.filter(function (d) { return d !== location.pathname; });
+          docs.push(location.pathname);
+          while (docs.length > 100) localStorage.removeItem("condor-md-toc-state:" + docs.shift());
+          localStorage.setItem("condor-md-toc-docs", JSON.stringify(docs));
+        } catch (e) {}
+    }
+    panel.addEventListener("scroll", function () { if (!restoringPanel) keep(); }, { passive: true });
+    var restoringPanel = false;
     var items = hs.map(function (h, i) {
       var a = document.createElement("a");
       a.className = "l" + Math.min(lv[i], 2);
       a.style.paddingLeft = 6 + 14 * lv[i] + "px";
       var tw = document.createElement("span");
       tw.className = "tw";
-      tw.onclick = function (e) { if (!kids[i]) return; e.preventDefault(); e.stopPropagation(); open[i] = !open[i]; layout(); };
+      tw.onclick = function (e) { if (!kids[i]) return; e.preventDefault(); e.stopPropagation(); open[i] = !open[i]; layout(); keep(); };
       var t = document.createElement("span");
       t.textContent = h.textContent.trim();
       a.append(tw, t);
@@ -288,7 +316,7 @@
     all.onclick = function () {
       var anyShut = open.some(function (o, i) { return kids[i] && !o; });
       open = open.map(function (o, i) { return anyShut || lv[i] < foldAt; });
-      layout();
+      layout(); keep();
     };
     var current = -1;
     function mark() {
@@ -307,7 +335,11 @@
       document.documentElement.classList.toggle("toc-open", on);
       btn.classList.toggle("on", on);
       try { localStorage.setItem("condor-md-toc", on ? "1" : "0"); } catch (e) {}
-      if (on) { current = -1; mark(); }
+      if (on) {
+        // Back where the list was scrolled, then (if that hides it) to the current entry.
+        if (kept && kept.top) { restoringPanel = true; panel.scrollTop = kept.top; setTimeout(function () { restoringPanel = false; }, 50); }
+        current = -1; mark();
+      }
     }
     // Drag the panel's right edge to resize it (kept for every document).
     var grip = document.createElement("div");
