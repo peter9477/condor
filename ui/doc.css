@@ -93,5 +93,8 @@ html.toc-open #cdr-toc-btn { display: none; }
 #cdr-toc.nowrap a > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #cdr-toc .toc-head button.toc-wrap { font-size: 14px; }
 #cdr-toc .toc-head button.toc-wrap.on { color: var(--link); }
+#cdr-toc .toc-head select.toc-depth { font: 12px -apple-system, "Segoe UI", sans-serif; color: var(--muted); background: var(--code-bg);
+  border: 1px solid transparent; border-radius: 4px; padding: 1px 2px; margin-right: 2px; cursor: pointer; }
+#cdr-toc .toc-head select.toc-depth:hover { border-color: var(--border); color: var(--fg); }
 #cdr-toc .tw { flex: none; width: 14px; color: var(--muted); font-size: 11px; line-height: 17px; }
 #cdr-toc .tw:not(:empty):hover { color: var(--fg); }

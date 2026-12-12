@@ -183,12 +183,18 @@
   // opens a section. Kept outside <body>, so copying the whole document leaves it out.
   function contents() {
     if (!document.body || !document.body.classList.contains("markdown-body")) return;
-    var hs = Array.prototype.filter.call(document.body.querySelectorAll("h1[id], h2[id], h3[id]"),
+    var hs = Array.prototype.filter.call(document.body.querySelectorAll("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]"),
       function (h) { return h.textContent.trim(); });
-    if (hs.length < 3) return;
     var top = 9;
     hs.forEach(function (h) { top = Math.min(top, +h.tagName[1]); });
+    // At most four levels, counted from the document's top heading level.
+    hs = hs.filter(function (h) { return +h.tagName[1] - top < 4; });
+    if (hs.length < 3) return;
     var lv = hs.map(function (h) { return +h.tagName[1] - top; });
+    var levels = Math.max.apply(null, lv) + 1;
+    // How many of those levels show: chosen per document (all of them unless chosen).
+    var depthKey = "condor-md-toc-depth:" + location.pathname, depth = levels;
+    try { var sd = +localStorage.getItem(depthKey); if (sd >= 1 && sd <= levels) depth = sd; } catch (e) {}
     // The top level is a lone title: fold under the level below it instead.
     var tops = lv.filter(function (l) { return l === 0; }).length;
     var foldAt = (tops === 1 && hs.length > 1 ? 1 : 0);
@@ -216,7 +222,21 @@
       if (keep) try { if (on) localStorage.removeItem(wrapKey); else localStorage.setItem(wrapKey, "1"); } catch (e) {}
     }
     wrapBtn.onclick = function () { setWrap(panel.classList.contains("nowrap"), true); };
-    head.append(ttl, sp, wrapBtn, all, close);
+    var depthSel = document.createElement("select");
+    depthSel.className = "toc-depth"; depthSel.title = "Heading levels shown";
+    for (var d = 1; d <= levels; d++) {
+      var o = document.createElement("option");
+      o.value = String(d); o.textContent = d === 1 ? "1 level" : d + " levels";
+      depthSel.append(o);
+    }
+    depthSel.value = String(depth);
+    depthSel.onchange = function () {
+      depth = +depthSel.value;
+      try { if (depth === levels) localStorage.removeItem(depthKey); else localStorage.setItem(depthKey, String(depth)); } catch (e) {}
+      layout();
+    };
+    if (levels > 1) head.append(ttl, sp, depthSel, wrapBtn, all, close);
+    else head.append(ttl, sp, wrapBtn, all, close);
     panel.append(head);
     // Each entry's parent (the nearest entry above it at a shallower level).
     var parent = [], stack = [];
@@ -225,8 +245,13 @@
       parent[i] = stack.length ? stack[stack.length - 1] : -1;
       stack.push(i);
     });
-    var kids = hs.map(function () { return false; });
-    parent.forEach(function (p) { if (p >= 0) kids[p] = true; });
+    // Whether an entry has entries under it at the levels shown.
+    var kids = [];
+    function findKids() {
+      kids = hs.map(function () { return false; });
+      parent.forEach(function (p, j) { if (p >= 0 && lv[j] < depth) kids[p] = true; });
+    }
+    findKids();
     var open = hs.map(function (h, i) { return !fold || lv[i] < foldAt; });
     var items = hs.map(function (h, i) {
       var a = document.createElement("a");
@@ -234,7 +259,7 @@
       a.style.paddingLeft = 6 + 14 * lv[i] + "px";
       var tw = document.createElement("span");
       tw.className = "tw";
-      if (kids[i]) tw.onclick = function (e) { e.preventDefault(); e.stopPropagation(); open[i] = !open[i]; layout(); };
+      tw.onclick = function (e) { if (!kids[i]) return; e.preventDefault(); e.stopPropagation(); open[i] = !open[i]; layout(); };
       var t = document.createElement("span");
       t.textContent = h.textContent.trim();
       a.append(tw, t);
@@ -244,8 +269,13 @@
       panel.append(a);
       return a;
     });
-    function shown(i) { for (var p = parent[i]; p >= 0; p = parent[p]) if (!open[p]) return false; return true; }
+    function shown(i) {
+      if (lv[i] >= depth) return false;
+      for (var p = parent[i]; p >= 0; p = parent[p]) if (!open[p]) return false;
+      return true;
+    }
     function layout() {
+      findKids();
       items.forEach(function (a, i) {
         a.hidden = !shown(i);
         a.firstChild.textContent = kids[i] ? (open[i] ? "\u25be" : "\u25b8") : "";
