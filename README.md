@@ -25,7 +25,8 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
 - Rendered Markdown with three or more headings has a contents menu (☰, top left) built from
   its headings (levels 1–3), which stays open beside the page (drag its edge to widen it) and
   marks where you are. ▸ / ▾ open and close a section; long lists start folded to the main
-  sections, and ⊞ / ⊟ open or fold them all.
+  sections, and ⊞ / ⊟ open or fold them all. ↵ switches long entries between wrapping and
+  one line each (cut short), for each document.
 - `</>` (or Ctrl+U) switches Markdown, HTML and SVG files between the rendered view and
   highlighted source; each file remembers which view you last used.
 - Files Condor can't show (spreadsheets, Word documents, other binaries) get **Open** and

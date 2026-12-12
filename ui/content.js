@@ -205,7 +205,18 @@
     var close = document.createElement("button");
     close.textContent = "\u00d7"; close.title = "Close";
     var sp = document.createElement("span"); sp.className = "sp";
-    head.append(ttl, sp, all, close);
+    // Long entries wrap, or stay on one line (cut short, in full on hover): per document.
+    var wrapBtn = document.createElement("button");
+    wrapBtn.className = "toc-wrap"; wrapBtn.textContent = "\u21b5";
+    var wrapKey = "condor-md-toc-nowrap:" + location.pathname;
+    function setWrap(on, keep) {
+      panel.classList.toggle("nowrap", !on);
+      wrapBtn.classList.toggle("on", on);
+      wrapBtn.title = on ? "Long entries wrap (click: one line each)" : "One line each (click: wrap long entries)";
+      if (keep) try { if (on) localStorage.removeItem(wrapKey); else localStorage.setItem(wrapKey, "1"); } catch (e) {}
+    }
+    wrapBtn.onclick = function () { setWrap(panel.classList.contains("nowrap"), true); };
+    head.append(ttl, sp, wrapBtn, all, close);
     panel.append(head);
     // Each entry's parent (the nearest entry above it at a shallower level).
     var parent = [], stack = [];
@@ -227,6 +238,7 @@
       var t = document.createElement("span");
       t.textContent = h.textContent.trim();
       a.append(tw, t);
+      a.title = t.textContent;
       a.href = "#" + h.id;
       a.onclick = function (e) { e.preventDefault(); armed = true; h.scrollIntoView({ block: "start" }); };
       panel.append(a);
@@ -290,6 +302,9 @@
     btn.onclick = function () { show(panel.hidden); };
     close.onclick = function () { show(false); };
     window.addEventListener("scroll", mark, { passive: true });
+    var nw = false;
+    try { nw = localStorage.getItem(wrapKey) === "1"; } catch (e) {}
+    setWrap(!nw, false);
     document.documentElement.classList.add("has-toc");
     document.documentElement.append(panel, btn);
     layout();
