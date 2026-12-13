@@ -308,7 +308,7 @@ dependencies = [
 
 [[package]]
 name = "condor"
-version = "0.8.5"
+version = "0.9.0"
 dependencies = [
  "ignore",
  "pdf-extract",

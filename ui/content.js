@@ -375,7 +375,53 @@
     if (saved === "1") show(true);
   }
 
-  function begin() { try { contents(); } catch (e) {} start(); }
+  // Rendered Markdown: links that leave Condor (web, mail) get an ↗ mark, and pointing at any
+  // link shows where it goes in a box at the bottom of the view, as a browser's status bar does.
+  function links() {
+    if (!document.body || !document.body.classList.contains("markdown-body")) return;
+    var as = document.body.querySelectorAll("a[href]");
+    for (var i = 0; i < as.length; i++) {
+      var u = outside(as[i]);
+      if (u) as[i].classList.add("cdr-ext");
+    }
+    var tip = document.createElement("div");
+    tip.id = "cdr-link";
+    tip.hidden = true;
+    document.documentElement.appendChild(tip);
+    function outside(a) {
+      try {
+        var x = new URL(a.getAttribute("href"), location.href);
+        return /^(https?|mailto):$/.test(x.protocol) && x.host !== location.host ? x.href : null;
+      } catch (e) { return null; }
+    }
+    function where(a) {
+      var u = outside(a);
+      if (u) return { ext: true, text: decodeURI(u) };
+      var x = new URL(a.getAttribute("href"), location.href);
+      if (x.pathname === location.pathname && x.hash) return { ext: false, text: decodeURIComponent(x.hash) };
+      var p = decodeURIComponent(x.pathname).replace(/^\/+/, "");
+      return { ext: false, text: p + (x.hash ? decodeURIComponent(x.hash) : "") };
+    }
+    function over(e) {
+      var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a || !document.body.contains(a)) { tip.hidden = true; return; }
+      var w;
+      try { w = where(a); } catch (err) { tip.hidden = true; return; }
+      tip.textContent = (w.ext ? "↗ " : "") + w.text;
+      tip.className = w.ext ? "ext" : "";
+      // Out of the pointer's way: the bottom right when it is near the bottom left.
+      var r = a.getBoundingClientRect();
+      tip.classList.toggle("right", r.bottom > window.innerHeight - 60 && r.left < window.innerWidth / 2);
+      tip.hidden = false;
+    }
+    document.addEventListener("mouseover", over);
+    document.addEventListener("focusin", over);
+    document.addEventListener("mouseout", function (e) {
+      if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest("a[href]")) tip.hidden = true;
+    });
+    window.addEventListener("scroll", function () { tip.hidden = true; }, { passive: true });
+  }
+  function begin() { try { contents(); } catch (e) {} try { links(); } catch (e) {} start(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", begin);
   else begin();
 

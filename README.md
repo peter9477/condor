@@ -28,6 +28,8 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
   sections, and ⊞ / ⊟ open or fold them all. ↵ switches long entries between wrapping and
   one line each (cut short), and the levels menu how many heading levels show, for each
   document. The panel keeps each document's open sections and scroll position.
+- In rendered Markdown, links that leave Condor (web sites, mail) are marked ↗ with a dotted
+  underline, and pointing at any link shows where it goes at the bottom of the view.
 - `</>` (or Ctrl+U) switches Markdown, HTML and SVG files between the rendered view and
   highlighted source; each file remembers which view you last used.
 - Files Condor can't show (spreadsheets, Word documents, other binaries) get **Open** and

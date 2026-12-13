@@ -98,3 +98,14 @@ html.toc-open #cdr-toc-btn { display: none; }
 #cdr-toc .toc-head select.toc-depth:hover { border-color: var(--border); color: var(--fg); }
 #cdr-toc .tw { flex: none; width: 14px; color: var(--muted); font-size: 11px; line-height: 17px; }
 #cdr-toc .tw:not(:empty):hover { color: var(--fg); }
+/* Links that leave Condor (web, mail), marked by content.js; and the box showing where the
+   link under the pointer goes. */
+a.cdr-ext::after { content: "\2197"; font-size: .75em; margin-left: 2px; vertical-align: super; line-height: 0; }
+a.cdr-ext { text-decoration: underline dotted; text-underline-offset: 3px; }
+a.cdr-ext:hover { text-decoration-style: solid; }
+#cdr-link { position: fixed; left: 0; bottom: 0; z-index: 5; max-width: 70vw; box-sizing: border-box; padding: 3px 8px;
+  background: var(--code-bg); color: var(--fg); border: 1px solid var(--border); border-left: 0; border-bottom: 0; border-top-right-radius: 4px;
+  font: 12px/1.4 -apple-system, "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+#cdr-link[hidden] { display: none; }
+#cdr-link.ext { color: var(--link); }
+#cdr-link.right { left: auto; right: 0; border-left: 1px solid var(--border); border-right: 0; border-top-right-radius: 0; border-top-left-radius: 4px; }
