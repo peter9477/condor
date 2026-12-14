@@ -23,6 +23,7 @@ mod state;
 mod update;
 mod vfs;
 mod watch;
+mod vbform;
 
 use serde::Deserialize;
 use serde_json::json;

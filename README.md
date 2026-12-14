@@ -30,7 +30,12 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
   document. The panel keeps each document's open sections and scroll position.
 - In rendered Markdown, links that leave Condor (web sites, mail) are marked ↗ with a dotted
   underline, and pointing at any link shows where it goes at the bottom of the view.
-- `</>` (or Ctrl+U) switches Markdown, HTML and SVG files between the rendered view and
+- Visual Basic 6 forms (.frm, .ctl, .pag, .dob) are drawn: the window with its menus and
+  controls where the file puts them (pictures and list items from the .frx beside it), then
+  the form's code. Pointing at a control shows its type, name and main properties; clicking it
+  goes to its event handlers. Controls hidden at run time are left out unless you tick the box
+  above the form. Controls from other libraries show as outlined boxes with their type.
+- `</>` (or Ctrl+U) switches Markdown, HTML, SVG and VB form files between the rendered view and
   highlighted source; each file remembers which view you last used.
 - Files Condor can't show (spreadsheets, Word documents, other binaries) get **Open** and
   **Open with…** buttons; right-clicking any file in the tree offers the same. Programs and

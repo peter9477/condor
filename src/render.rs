@@ -296,7 +296,7 @@ fn raw_type(ext: &str) -> Option<&'static str> {
 /// Whether a file has both a rendered view and a source view worth switching between.
 pub fn has_source_view(path: &str) -> bool {
     let ext = ext_of(path);
-    is_markdown(&ext) || matches!(ext.as_str(), "html" | "htm" | "xhtml" | "svg")
+    is_markdown(&ext) || matches!(ext.as_str(), "html" | "htm" | "xhtml" | "svg") || crate::vbform::is_form_ext(&ext)
 }
 
 /// True if a content URL asks for a LibreOffice conversion.
@@ -415,6 +415,17 @@ pub fn serve(url_path: &str, query: Option<&str>) -> Resp {
             }
             Err(r) => r,
         };
+    }
+    // Visual Basic forms, drawn (when the file really is one; else shown as text below).
+    if !raw && crate::vbform::is_form_ext(&ext) && meta.len() <= MAX_TEXT {
+        if let Ok(b) = std::fs::read(&path) {
+            let t = crate::vbform::decode(&b);
+            if crate::vbform::looks_like_form(&t) {
+                if let Some(body) = crate::vbform::render(&t, Path::new(&path).parent()) {
+                    return html_page(StatusCode::OK, file_name(&path), "vbform", &body);
+                }
+            }
+        }
     }
     // HTML pages run as ordinary web pages (scripts allowed) in the isolated content webview.
     if let Some(ct) = raw_type(&ext) {
