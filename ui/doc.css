@@ -74,7 +74,7 @@ html.toc-open body.markdown-body { margin-left: calc(var(--toc-w, 300px) + 1px);
   border-radius: 5px; background: var(--code-bg); color: var(--fg); font-size: 15px; cursor: pointer; opacity: .85; }
 #cdr-toc-btn:hover { opacity: 1; }
 html.toc-open #cdr-toc-btn { display: none; }
-#cdr-toc { position: fixed; top: 0; left: 0; bottom: 0; width: var(--toc-w, 300px); box-sizing: border-box; z-index: 2; overflow-y: auto; background: var(--code-bg);
+#cdr-toc { position: fixed; top: 0; left: 0; bottom: 0; width: var(--toc-w, 300px); box-sizing: border-box; z-index: 2; overflow-y: auto; overflow-x: hidden; background: var(--code-bg);
   border-right: 1px solid var(--border); font: 13px/1.35 -apple-system, "Segoe UI", sans-serif; color: var(--fg); padding-bottom: 12px; }
 #cdr-toc[hidden] { display: none; }
 #cdr-toc .toc-head { position: sticky; top: 0; z-index: 1; background: var(--code-bg); font-weight: 600; padding: 9px 8px 7px 10px;
@@ -178,7 +178,7 @@ body.vbform { padding: 20px 24px 64px; }
 .vbf .status { display: flex; border-top: 1px solid #d0d0d0; background: #f0f0f0; }
 .vbf .status span { border-right: 1px solid #d0d0d0; padding: 2px 4px; white-space: nowrap; overflow: hidden; flex: none; }
 .vbf .other { border: 1px dashed #7d7dbd; background: rgba(160,160,230,.12); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.vbf .other > small { position: absolute; left: 2px; top: 1px; font-size: 7pt; color: #66a; }
+.vbf .other > small { font-size: 7pt; color: #66a; }
 .vbf .tile { width: 32px; height: 32px; border: 1px solid #999; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
   font-size: 7pt; line-height: 1.1; overflow: visible; z-index: 2; }
 .vbf .tile > span { max-width: 30px; overflow: hidden; text-overflow: ellipsis; }
@@ -190,3 +190,5 @@ body.vbform { padding: 20px 24px 64px; }
 .vbf-code .proc { scroll-margin-top: 12px; }
 .vbf-code .vc { color: #1a7f37; } .vbf-code .vs { color: #a31515; } .vbf-code .vk { color: #0000c0; }
 @media (prefers-color-scheme: dark) { .vbf-code .vc { color: #6fbf73; } .vbf-code .vs { color: #e3a07a; } .vbf-code .vk { color: #6ab0ff; } }
+.vbf-up { position: fixed; right: 18px; bottom: 14px; z-index: 4; padding: 4px 10px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--bg); font-size: 13px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }

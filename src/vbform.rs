@@ -547,7 +547,12 @@ impl Ctx<'_> {
             container = !c.kids.is_empty();
             if let Some(b) = &back { if opaque { let _ = write!(style, "background:{b};"); } }
             let txt = if cap.is_empty() { c.text("Text").map(|t| esc(&t)).unwrap_or_default() } else { cap };
-            let _ = write!(body, "<small>{}</small><span class=\"t\">{}</span>", esc(&short), if txt.is_empty() { esc(&c.label()) } else { txt });
+            // The type only when there's no caption to show (small boxes can't fit both).
+            if txt.is_empty() {
+                let _ = write!(body, "<small>{}</small><span class=\"t\">{}</span>", esc(&short), esc(&c.label()));
+            } else {
+                let _ = write!(body, "<span class=\"t\">{txt}</span>");
+            }
         }
 
         let _ = write!(out, "<div class=\"{} k-{}\" style=\"{style}\" title=\"{tip}\">{link}{body}", cls.join(" "), esc(&short.to_ascii_lowercase()));
@@ -694,7 +699,7 @@ pub fn render(text: &str, dir: Option<&Path>) -> Option<String> {
     let mut out = String::new();
     let is_form = root.is("Form") || root.is("MDIForm");
     let border = root.num_or("BorderStyle", 2.0) as i64;
-    out.push_str("<div class=\"vbf\">");
+    out.push_str("<div class=\"vbf\" id=\"vbf-top\">");
     let hidden = count_hidden(&root);
     if hidden > 0 {
         let _ = write!(out, "<label class=\"vbf-opt\"><input type=\"checkbox\" id=\"vbf-hid\"> Show the {hidden} control{} hidden at run time</label>", if hidden == 1 { "" } else { "s" });
@@ -734,7 +739,8 @@ pub fn render(text: &str, dir: Option<&Path>) -> Option<String> {
         esc(root.short()), esc(&root.name), w, h);
 
     if !code.trim().is_empty() {
-        out.push_str("<h2 class=\"vbf-code-h\">Code</h2><pre class=\"vbf-code\">");
+        // In-page jumps leave no Back step, so a way back to the form.
+        out.push_str("<a class=\"vbf-up\" href=\"#vbf-top\">↑ Form</a><h2 class=\"vbf-code-h\">Code</h2><pre class=\"vbf-code\">");
         let starts: HashMap<usize, usize> = procs.iter().enumerate().map(|(n, (line, _))| (*line, n)).collect();
         for (i, l) in code.lines().enumerate() {
             if let Some(n) = starts.get(&i) {
