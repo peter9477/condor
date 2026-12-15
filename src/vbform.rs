@@ -352,9 +352,56 @@ struct Ctx<'a> {
     frx: Frx<'a>,
     /// Lowercased control name → id of its first event handler in the code.
     handlers: HashMap<String, String>,
+    /// What the code sets as the form opens: one state, or one per tab of its tab strip.
+    states: Vec<State>,
+    /// Whether `states` are per tab.
+    tabbed: bool,
 }
 
 impl Ctx<'_> {
+    fn key(c: &Ctl) -> (String, String) {
+        let n = c.name.to_ascii_lowercase();
+        (c.num("Index").map(|i| format!("{n}({i})")).unwrap_or_else(|| n.clone()), n)
+    }
+    fn get<'m, T>(m: &'m HashMap<String, T>, c: &Ctl) -> Option<&'m T> {
+        let (k, n) = Self::key(c);
+        m.get(&k).or_else(|| m.get(&n))
+    }
+    fn visible(&self, c: &Ctl, n: usize) -> bool {
+        Self::get(&self.states[n].vis, c).copied().unwrap_or_else(|| c.flag("Visible", true))
+    }
+    fn enabled(&self, c: &Ctl, n: usize) -> bool {
+        Self::get(&self.states[n].en, c).copied().unwrap_or_else(|| c.flag("Enabled", true))
+    }
+    /// Classes for hidden / disabled: `hid` / `dis`, or per tab `h-N` / `d-N`.
+    fn state_classes(&self, c: &Ctl, cls: &mut Vec<String>) {
+        for n in 0..self.states.len() {
+            if !self.visible(c, n) { cls.push(if self.tabbed { format!("h-{n}") } else { "hid".into() }); }
+            if !self.enabled(c, n) { cls.push(if self.tabbed { format!("d-{n}") } else { "dis".into() }); }
+        }
+    }
+    /// The caption as HTML: the code's, if it sets one; per tab, one span for each.
+    fn caption_html(&self, c: &Ctl) -> String {
+        let design = c.text("Caption").unwrap_or_default();
+        let caps: Vec<String> = (0..self.states.len()).map(|n| Self::get(&self.states[n].cap, c).cloned().unwrap_or_else(|| design.clone())).collect();
+        if caps.iter().all(|x| *x == caps[0]) {
+            return caption(&caps[0]);
+        }
+        let mut seen: Vec<&String> = Vec::new();
+        let mut out = String::new();
+        for x in &caps {
+            if seen.contains(&x) { continue; }
+            seen.push(x);
+            let tabs: Vec<String> = caps.iter().enumerate().filter(|(_, y)| *y == x).map(|(n, _)| format!("cv-{n}")).collect();
+            let _ = write!(out, "<span class=\"cv {}\">{}</span>", tabs.join(" "), caption(x));
+        }
+        out
+    }
+    /// Controls (not menus) hidden as the form opens, counting each hidden subtree once.
+    fn count_hidden(&self, c: &Ctl) -> usize {
+        c.kids.iter().filter(|k| !k.is("Menu")).map(|k| if self.visible(k, 0) { self.count_hidden(k) } else { 1 }).sum()
+    }
+
     /// Tooltip text for a control.
     fn tip(&self, c: &Ctl) -> String {
         let mut t = format!("{} {}", c.short(), c.label());
@@ -382,7 +429,16 @@ impl Ctx<'_> {
     /// first, so they are drawn in reverse.
     fn children(&mut self, c: &Ctl, sc: Scale, w: f64, h: f64, out: &mut String) {
         let graphical = |k: &Ctl| k.is("Label") || k.is("Line") || k.is("Shape") || k.is("Image");
-        let kids: Vec<&Ctl> = c.kids.iter().rev().filter(|k| !k.is("Menu")).collect();
+        let mut kids: Vec<&Ctl> = c.kids.iter().rev().filter(|k| !k.is("Menu")).collect();
+        // The code's ZOrder calls (as the form opens, then each tab's).
+        for st in &self.states {
+            for (key, front) in &st.z {
+                if let Some(i) = kids.iter().position(|k| { let (a, b) = Self::key(k); a == *key || b == *key }) {
+                    let k = kids.remove(i);
+                    if *front { kids.push(k) } else { kids.insert(0, k) }
+                }
+            }
+        }
         for k in kids.iter().filter(|k| graphical(k)).chain(kids.iter().filter(|k| !graphical(k))) {
             self.control(k, sc, w, h, out);
         }
@@ -391,8 +447,7 @@ impl Ctx<'_> {
     fn control(&mut self, c: &Ctl, sc: Scale, pw: f64, ph: f64, out: &mut String) {
         let tip = esc(&self.tip(c));
         let mut cls = vec!["c".to_string()];
-        if !c.flag("Visible", true) { cls.push("hid".into()); }
-        if !c.flag("Enabled", true) { cls.push("dis".into()); }
+        self.state_classes(c, &mut cls);
 
         if c.is("Line") {
             let (x1, y1) = ((c.num_or("X1", 0.0) - sc.x0) * sc.fx, (c.num_or("Y1", 0.0) - sc.y0) * sc.fy);
@@ -429,7 +484,7 @@ impl Ctx<'_> {
         let opaque = c.num_or("BackStyle", 1.0) != 0.0;
         let flat = c.num_or("Appearance", 1.0) == 0.0;
         let align = match c.num_or("Alignment", 0.0) as i64 { 1 => "right", 2 => "center", _ => "left" };
-        let cap = c.text("Caption").map(|s| caption(&s)).unwrap_or_default();
+        let cap = self.caption_html(c);
         let link = self.link(c);
         let short = c.short().to_string();
         let mut body = String::new();
@@ -530,7 +585,11 @@ impl Ctx<'_> {
             body.push_str("<div class=\"row\">");
             for i in 1..=n.min(50) {
                 let cp = c.text(&format!("Tabs.Tab{i}.Caption")).unwrap_or_default();
-                let _ = write!(body, "<span{}>{}</span>", if i == 1 { " class=\"on\"" } else { "" }, caption(&cp));
+                if self.tabbed {
+                    let _ = write!(body, "<label for=\"vbf-tab-{}\">{}</label>", i - 1, caption(&cp));
+                } else {
+                    let _ = write!(body, "<label{}>{}</label>", if i == 1 { " class=\"on\"" } else { "" }, caption(&cp));
+                }
             }
             body.push_str("</div>");
         } else if c.kind.eq_ignore_ascii_case("MSComctlLib.StatusBar") || c.kind.eq_ignore_ascii_case("ComctlLib.StatusBar") {
@@ -674,9 +733,165 @@ fn code_line(l: &str, out: &mut String) {
     }
 }
 
-/// Controls (not menus) hidden at run time, counting each hidden subtree once.
-fn count_hidden(c: &Ctl) -> usize {
-    c.kids.iter().filter(|k| !k.is("Menu")).map(|k| if k.flag("Visible", true) { count_hidden(k) } else { 1 }).sum()
+/// What the code sets on controls: plain `X.Visible = True`, `X.Enabled = False` and
+/// `X.Caption = "..."` statements. Keys are lowercase names, with `(index)` when given.
+#[derive(Clone, Default, Debug)]
+struct State {
+    vis: HashMap<String, bool>,
+    en: HashMap<String, bool>,
+    cap: HashMap<String, String>,
+    /// `X.ZOrder` calls, in order: (key, to the front).
+    z: Vec<(String, bool)>,
+}
+
+/// A procedure's statements, as (block depth, text): continuation lines joined, `:` split,
+/// single-line `If`s and `#If` lines left out. `Case` labels come at their Select's inner depth.
+fn statements(code: &[&str], procs: &[(usize, String)], name: &str) -> Vec<(usize, String)> {
+    let Some(&(start, _)) = procs.iter().find(|(_, n)| n.eq_ignore_ascii_case(name)) else { return Vec::new() };
+    let mut lines = Vec::new();
+    let mut cur = String::new();
+    for l in code.iter().skip(start + 1) {
+        let t = strip_comment(l);
+        let low = t.to_ascii_lowercase();
+        if cur.is_empty() && (low.starts_with("end sub") || low.starts_with("end function") || low.starts_with("end property")) {
+            break;
+        }
+        if let Some(head) = t.strip_suffix(" _") {
+            cur.push_str(head);
+            cur.push(' ');
+            continue;
+        }
+        cur.push_str(t);
+        lines.push(std::mem::take(&mut cur));
+    }
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    for line in lines {
+        let low = line.to_ascii_lowercase();
+        if low.starts_with('#') { continue; }
+        if low.starts_with("if ") && !low.ends_with(" then") { continue; }
+        for st in split_statements(&line) {
+            let l = st.to_ascii_lowercase();
+            let word = l.split_whitespace().next().unwrap_or("");
+            if l.starts_with("end if") || l.starts_with("end select") || l.starts_with("end with") || word == "next" || word == "loop" || word == "wend" {
+                depth = depth.saturating_sub(1);
+            } else if word == "else" || word == "elseif" {
+            } else if word == "if" || l.starts_with("select case") {
+                out.push((depth, st.to_string()));
+                depth += 1;
+            } else if matches!(word, "for" | "do" | "while" | "with") {
+                depth += 1;
+            } else if !st.is_empty() {
+                out.push((depth, st.to_string()));
+            }
+        }
+    }
+    out
+}
+
+fn split_statements(line: &str) -> Vec<&str> {
+    let mut v = Vec::new();
+    let (mut q, mut from) = (false, 0);
+    for (i, ch) in line.char_indices() {
+        match ch {
+            '"' => q = !q,
+            ':' if !q => { v.push(line[from..i].trim()); from = i + 1; }
+            _ => {}
+        }
+    }
+    v.push(line[from..].trim());
+    v
+}
+
+/// Apply one statement; calls to the form's own procedures are followed a few levels deep.
+fn apply(st: &mut State, s: &str, code: &[&str], procs: &[(usize, String)], level: usize) {
+    let s = s.trim();
+    let s = if s.len() > 3 && s[..3].eq_ignore_ascii_case("me.") { &s[3..] } else { s };
+    let low = s.to_ascii_lowercase();
+    if let Some(i) = low.find(".zorder") {
+        let (t, arg) = (&low[..i], low[i + 7..].trim().trim_matches(['(', ')']).trim());
+        if !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || "_()".contains(c)) && matches!(arg, "" | "0" | "1") {
+            st.z.push((t.to_string(), arg != "1"));
+        }
+        return;
+    }
+    if let Some((lhs, rhs)) = s.split_once('=') {
+        let lhs = lhs.trim().to_ascii_lowercase();
+        let rhs = rhs.trim();
+        let target = |suffix: &str| lhs.strip_suffix(suffix).filter(|t| !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || "_()".contains(c))).map(str::to_string);
+        let flag = match rhs.to_ascii_lowercase().as_str() { "true" | "-1" => Some(true), "false" | "0" => Some(false), _ => None };
+        if let (Some(t), Some(f)) = (target(".visible"), flag) { st.vis.insert(t, f); }
+        else if let (Some(t), Some(f)) = (target(".enabled"), flag) { st.en.insert(t, f); }
+        else if let Some(t) = target(".caption") {
+            if rhs.ends_with('"') {
+                if let Some(c) = string(rhs).filter(|c| rhs.len() == c.replace('"', "\"\"").len() + 2) { st.cap.insert(t, c); }
+            }
+        }
+        return;
+    }
+    if level >= 3 { return; }
+    let call = if s.len() > 5 && s[..5].eq_ignore_ascii_case("call ") { &s[5..] } else { s };
+    let name = call.split(|c: char| c == '(' || c.is_whitespace()).next().unwrap_or("");
+    if !name.is_empty() && procs.iter().any(|(_, n)| n.eq_ignore_ascii_case(name)) {
+        for (d, t) in statements(code, procs, name) {
+            if d == 0 { apply(st, &t, code, procs, level + 1); }
+        }
+    }
+}
+
+/// The states the code gives the form: after Form_Load, and for a tab strip whose Click handler
+/// is a `Select Case` on the tab, one per tab. Returns (states, whether per tab).
+fn code_states(root: &Ctl, code: &str, procs: &[(usize, String)]) -> (Vec<State>, bool) {
+    let lines: Vec<&str> = code.lines().collect();
+    let load = format!("{}_Load", if root.is("Form") || root.is("MDIForm") { "Form" } else { "UserControl" });
+    let mut base = State::default();
+    for (d, t) in statements(&lines, procs, &load) {
+        if d == 0 { apply(&mut base, &t, &lines, procs, 0); }
+    }
+    fn find_tabs(c: &Ctl) -> Option<&Ctl> {
+        if c.kind.to_ascii_lowercase().ends_with(".tabstrip") { return Some(c); }
+        c.kids.iter().find_map(find_tabs)
+    }
+    let Some(ts) = find_tabs(root) else { return (vec![base], false) };
+    let n = (ts.num_or("Tabs.NumTabs", 0.0) as usize).min(50);
+    let caps: Vec<String> = (1..=n).map(|i| ts.text(&format!("Tabs.Tab{i}.Caption")).unwrap_or_default().replace('&', "").to_ascii_lowercase()).collect();
+    let body = statements(&lines, procs, &format!("{}_Click", ts.name));
+    let Some(sel) = body.iter().position(|(d, t)| *d == 0 && t.to_ascii_lowercase().starts_with("select case")) else { return (vec![base], false) };
+    // Each Case: the tabs it names (None for Case Else) and its statements.
+    let mut cases: Vec<(Option<Vec<usize>>, Vec<&str>)> = Vec::new();
+    let before: Vec<&str> = body[..sel].iter().filter(|(d, _)| *d == 0).map(|(_, t)| t.as_str()).collect();
+    for (d, t) in &body[sel + 1..] {
+        if *d == 0 { break; }
+        if *d != 1 { continue; }
+        let low = t.to_ascii_lowercase();
+        if let Some(rest) = low.strip_prefix("case ") {
+            let tabs = if rest.trim() == "else" { None } else {
+                Some(t[5..].split(',').filter_map(|x| {
+                    let x = x.trim();
+                    match string(x) {
+                        Some(s) => caps.iter().position(|c| *c == s.replace('&', "").to_ascii_lowercase()),
+                        None => x.parse::<usize>().ok().filter(|i| (1..=n).contains(i)).map(|i| i - 1),
+                    }
+                }).collect())
+            };
+            cases.push((tabs, Vec::new()));
+        } else if let Some(c) = cases.last_mut() {
+            c.1.push(t.as_str());
+        }
+    }
+    if n == 0 || !cases.iter().any(|(t, _)| t.as_ref().map_or(false, |t| !t.is_empty())) {
+        return (vec![base], false);
+    }
+    let states = (0..n).map(|i| {
+        let mut st = base.clone();
+        for t in &before { apply(&mut st, t, &lines, procs, 0); }
+        let case = cases.iter().find(|(t, _)| t.as_ref().map_or(false, |t| t.contains(&i))).or_else(|| cases.iter().find(|(t, _)| t.is_none()));
+        if let Some((_, sts)) = case {
+            for t in sts { apply(&mut st, t, &lines, procs, 0); }
+        }
+        st
+    }).collect();
+    (states, true)
 }
 
 /// The page body for a form file, or None if it isn't one.
@@ -692,7 +907,8 @@ pub fn render(text: &str, dir: Option<&Path>) -> Option<String> {
             handlers.entry(ctl.to_ascii_lowercase()).or_insert(id);
         }
     }
-    let mut cx = Ctx { frx: Frx { dir, files: HashMap::new() }, handlers };
+    let (states, tabbed) = code_states(&root, &code, &procs);
+    let mut cx = Ctx { frx: Frx { dir, files: HashMap::new() }, handlers, states, tabbed };
 
     let w = root.num_or("ClientWidth", root.num_or("Width", 4800.0)) / 15.0;
     let h = root.num_or("ClientHeight", root.num_or("Height", 3600.0)) / 15.0;
@@ -700,9 +916,25 @@ pub fn render(text: &str, dir: Option<&Path>) -> Option<String> {
     let is_form = root.is("Form") || root.is("MDIForm");
     let border = root.num_or("BorderStyle", 2.0) as i64;
     out.push_str("<div class=\"vbf\" id=\"vbf-top\">");
-    let hidden = count_hidden(&root);
-    if hidden > 0 {
-        let _ = write!(out, "<label class=\"vbf-opt\"><input type=\"checkbox\" id=\"vbf-hid\"> Show the {hidden} control{} hidden at run time</label>", if hidden == 1 { "" } else { "s" });
+    if cx.tabbed {
+        // Tabs switch with radio buttons and CSS (pages have no script): a rule per tab.
+        out.push_str("<style>.vbf .cv{display:none}");
+        for n in 0..cx.states.len() {
+            let on = format!(".vbf:has(#vbf-tab-{n}:checked)");
+            let _ = write!(out, "{on} .cv-{n}{{display:inline}}{on} .h-{n}{{outline:1px dashed #c33;outline-offset:-1px}}\
+                {on}:has(#vbf-hid:not(:checked)) .h-{n}{{display:none}}{on} .d-{n}{{color:#8d8d8d!important}}\
+                {on} .tabs .row label[for=vbf-tab-{n}]{{background:#fff}}");
+        }
+        out.push_str("</style>");
+        for n in 0..cx.states.len() {
+            let _ = write!(out, "<input type=\"radio\" class=\"vbf-r\" name=\"vbf-tab\" id=\"vbf-tab-{n}\"{}>", if n == 0 { " checked" } else { "" });
+        }
+        out.push_str("<label class=\"vbf-opt\"><input type=\"checkbox\" id=\"vbf-hid\"> Show controls hidden on this tab (the tabs switch as the code does)</label>");
+    } else {
+        let hidden = cx.count_hidden(&root);
+        if hidden > 0 {
+            let _ = write!(out, "<label class=\"vbf-opt\"><input type=\"checkbox\" id=\"vbf-hid\"> Show the {hidden} control{} hidden as the form opens</label>", if hidden == 1 { "" } else { "s" });
+        }
     }
     let _ = write!(out, "<div class=\"win{}\" style=\"width:{w:.1}px;{}\">", if is_form && border != 0 { "" } else { " plain" }, font_css(&root));
     if is_form && border != 0 {
@@ -790,6 +1022,24 @@ mod tests {
             let r = crate::render::serve(&crate::paths::path_to_url_path(p.trim()), None);
             std::fs::write(out.join(format!("{i:02}.html")), r.body()).unwrap();
         }
+    }
+
+    #[test]
+    fn code_sets_visibility_per_tab() {
+        let f = "VERSION 5.00\r\nBegin VB.Form frmT \r\n   Begin VB.TextBox txtA \r\n      Height = 285\r\n      Width = 375\r\n   End\r\n   Begin VB.Frame fra \r\n      Caption = \"X\"\r\n      Height = 900\r\n      Width = 900\r\n   End\r\n   Begin MSComctlLib.TabStrip ts \r\n      Height = 2000\r\n      Width = 3000\r\n      BeginProperty Tabs {1} \r\n         NumTabs = 2\r\n         BeginProperty Tab1 {2} \r\n            Caption = \"One\"\r\n         EndProperty\r\n         BeginProperty Tab2 {2} \r\n            Caption = \"&Two\"\r\n         EndProperty\r\n      EndProperty\r\n   End\r\nEnd\r\nAttribute VB_Name = \"frmT\"\r\nPrivate Sub Form_Load()\r\n   txtA.Visible = False\r\n   If x Then txtA.Visible = True\r\nEnd Sub\r\nPrivate Sub ts_Click()\r\nSelect Case ts.SelectedItem\r\n  Case \"One\"\r\n    fra.Caption = \"First\"\r\n  Case \"Two\"\r\n    Me.fra.Visible = False\r\n    If y Then\r\n      txtA.Visible = True\r\n    End If\r\n    ShowA\r\nEnd Select\r\nEnd Sub\r\nPrivate Sub ShowA()\r\n  txtA.Enabled = False\r\nEnd Sub\r\n";
+        let (root, code) = parse(f).unwrap();
+        let (st, tabbed) = code_states(&root, &code, &procedures(&code));
+        assert!(tabbed);
+        assert_eq!(st.len(), 2);
+        assert_eq!(st[0].vis.get("txta"), Some(&false), "Form_Load applies; the one-line If doesn't");
+        assert_eq!(st[0].cap.get("fra").map(String::as_str), Some("First"));
+        assert_eq!(st[1].vis.get("fra"), Some(&false));
+        assert_eq!(st[1].vis.get("txta"), Some(&false), "nested If ignored");
+        assert_eq!(st[1].en.get("txta"), Some(&false), "followed the call");
+        let html = render(f, None).unwrap();
+        assert!(html.contains("id=\"vbf-tab-1\""));
+        assert!(html.contains("h-1"));
+        assert!(html.contains("cv cv-0"));
     }
 
     #[test]

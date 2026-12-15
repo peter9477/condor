@@ -33,8 +33,10 @@ A lightweight, read-only viewer for folder trees and the documents in them, for 
 - Visual Basic 6 forms (.frm, .ctl, .pag, .dob) are drawn: the window with its menus and
   controls where the file puts them (pictures and list items from the .frx beside it), then
   the form's code. Pointing at a control shows its type, name and main properties; clicking it
-  goes to its event handlers. Controls hidden at run time are left out unless you tick the box
-  above the form. Controls from other libraries show as outlined boxes with their type.
+  goes to its event handlers. The form is shown as its code sets it up when it opens
+  (Form_Load's plain `Visible`, `Enabled`, `Caption` and `ZOrder` settings), and a tab strip's
+  tabs switch the way its Click handler does, so each tab shows its own controls. Controls
+  hidden that way are left out unless you tick the box above the form. Controls from other libraries show as outlined boxes with their type.
 - `</>` (or Ctrl+U) switches Markdown, HTML, SVG and VB form files between the rendered view and
   highlighted source; each file remembers which view you last used.
 - Files Condor can't show (spreadsheets, Word documents, other binaries) get **Open** and
