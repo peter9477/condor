@@ -933,7 +933,19 @@ pub fn render(text: &str, dir: Option<&Path>) -> Option<String> {
     } else {
         let hidden = cx.count_hidden(&root);
         if hidden > 0 {
-            let _ = write!(out, "<label class=\"vbf-opt\"><input type=\"checkbox\" id=\"vbf-hid\"> Show the {hidden} control{} hidden as the form opens</label>", if hidden == 1 { "" } else { "s" });
+            // Hidden controls are often parked outside the window (a debug panel off to the right).
+            let sc = child_scale(&root, w, h);
+            let outside = root.kids.iter().filter(|k| !k.is("Menu") && !cx.visible(k, 0)).filter(|k| {
+                let (l, t) = ((k.num_or("Left", 0.0) - sc.x0) * sc.fx, (k.num_or("Top", 0.0) - sc.y0) * sc.fy);
+                let (kw, kh) = (k.num_or("Width", 0.0) * sc.fx, k.num_or("Height", 0.0) * sc.fy);
+                l >= w - 2.0 || t >= h - 2.0 || l + kw <= 2.0 || t + kh <= 2.0
+            }).count();
+            let note = match outside {
+                0 => String::new(),
+                n if n == hidden => if n == 1 { ", outside the window".into() } else { ", all outside the window".into() },
+                n => format!(", {n} of them outside the window"),
+            };
+            let _ = write!(out, "<label class=\"vbf-opt\"><input type=\"checkbox\" id=\"vbf-hid\"> Show the {hidden} control{} hidden as the form opens{note}</label>", if hidden == 1 { "" } else { "s" });
         }
     }
     let _ = write!(out, "<div class=\"win{}\" style=\"width:{w:.1}px;{}\">", if is_form && border != 0 { "" } else { " plain" }, font_css(&root));

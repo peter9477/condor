@@ -139,6 +139,8 @@ body.vbform { padding: 20px 24px 64px; }
 .vbf .c { position: absolute; box-sizing: border-box; overflow: hidden; }
 .vbf .c.hid { outline: 1px dashed #c33; outline-offset: -1px; }
 .vbf:has(#vbf-hid:not(:checked)) .c.hid { display: none; }
+/* Showing hidden controls also shows ones parked outside the window. */
+.vbf:has(#vbf-hid:checked) .client.form { overflow: visible; }
 .vbf-opt { display: block; margin: 0 0 10px; font-size: 13px; color: var(--muted); user-select: none; }
 .vbf .c.dis { color: #8d8d8d !important; }
 .vbf .c > a.go { position: absolute; inset: 0; z-index: 1; }
